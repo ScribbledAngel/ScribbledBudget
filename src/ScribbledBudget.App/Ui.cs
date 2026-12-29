@@ -102,10 +102,11 @@ public static class Ui
     {
         var f = (double)Math.Clamp(fraction, 0, 1);
         var g = new Grid { HeightRequest = height, ColumnDefinitions = [new(new GridLength(f, GridUnitType.Star)), new(new GridLength(1 - f, GridUnitType.Star))] };
-        var r = new CornerRadius(height / 2);
-        var back = new BoxView { Color = track ?? Pal.Soft, CornerRadius = r };
+        // Borders rather than BoxViews: Android leaves light specks in a BoxView's rounded corners.
+        Border Pill(Color c) => new() { BackgroundColor = c, StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = height / 2 } };
+        var back = Pill(track ?? Pal.Soft);
         g.Add(back); Grid.SetColumnSpan(back, 2);
-        if (f > 0) g.Add(new BoxView { Color = color, CornerRadius = r, MinimumWidthRequest = height });
+        if (f > 0) { var fill = Pill(color); fill.MinimumWidthRequest = height; g.Add(fill); }
         return g;
     }
 

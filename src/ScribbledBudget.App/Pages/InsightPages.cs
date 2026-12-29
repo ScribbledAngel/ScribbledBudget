@@ -50,8 +50,8 @@ public class ReviewPage() : BasePage("Weekly review")
         var r = Analysis.Review(Book, Today);
         yield return Ui.Text($"{r.From:d MMMM} to {r.To:d MMMM}", 20, bold: true);
         yield return Ui.Even(Ui.Card(Ui.Stack(2, Ui.Small("Earned"), Ui.Text(Ui.Nz(r.Earned), 22, bold: true))), Ui.Card(Ui.Stack(2, Ui.Small("Spent"), Ui.Text(Ui.Nz(r.Spent), 22, bold: true))));
-        if (r.HasData && r.UsualSpent > 0)
-            yield return Ui.Card(Ui.Text(Math.Abs(r.Spent - r.UsualSpent) < r.UsualSpent * 0.05m ? "About the same as a usual week." : $"{Ui.Nz(Math.Abs(r.Spent - r.UsualSpent))} {(r.Spent > r.UsualSpent ? "more" : "less")} than a usual week."));
+        if (r.HasData && r.UsualEveryday > 0)
+            yield return Ui.Card(Ui.Stack(2, Ui.Text(Math.Abs(r.Everyday - r.UsualEveryday) < r.UsualEveryday * 0.05m ? "Everyday spending was about usual." : $"Everyday spending was {Ui.Nz(Math.Abs(r.Everyday - r.UsualEveryday))} {(r.Everyday > r.UsualEveryday ? "more" : "less")} than usual."), Ui.Small($"{Ui.Nz(r.Everyday)} this week, leaving out bills and loan repayments.")));
         if (r.Top.Count > 0) { yield return Ui.Head("Where it went"); yield return Ui.Card(Ui.Stack(2, r.Top.Select(x => (View?)Ui.Row(x.Category.Emoji, x.Category.Name, null, Ui.Nz(x.Amount, true))).ToArray())); }
         if (r.Unusual.Count > 0) { yield return Ui.Head("Out of the ordinary"); yield return Ui.Card(Ui.Stack(2, r.Unusual.Select(t => (View?)Ui.Row("🔎", t.Payee, $"{t.Date:d MMM}", Ui.Nz(-t.Amount, true))).ToArray())); }
         if (r.PutAside != 0) yield return Ui.Card(Ui.Text(r.PutAside > 0 ? $"🌱  You put {Ui.Nz(r.PutAside)} towards goals." : $"You took {Ui.Nz(-r.PutAside)} out of goals."));

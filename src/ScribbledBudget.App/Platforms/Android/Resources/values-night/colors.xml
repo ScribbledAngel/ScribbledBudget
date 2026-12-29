@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The bar behind the status icons takes colorPrimary, so it matches the page background. -->
+<resources>
+	<color name="colorPrimary">#17131F</color>
+	<color name="colorPrimaryDark">#17131F</color>
+	<color name="colorAccent">#A79CF5</color>
+</resources>

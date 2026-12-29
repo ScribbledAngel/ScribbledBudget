@@ -8,7 +8,8 @@ public record Recurring(string Payee, decimal Amount, decimal PreviousAmount, Fr
 {
     public decimal PerYear => Amount * Frequency.PerYear();
 }
-public record WeekReview(DateOnly From, DateOnly To, decimal Earned, decimal Spent, decimal UsualSpent, IReadOnlyList<(Category Category, decimal Amount)> Top,
+/// <param name="Everyday">Spending without bills and loan repayments, which land in some weeks and not others.</param>
+public record WeekReview(DateOnly From, DateOnly To, decimal Earned, decimal Spent, decimal Everyday, decimal UsualEveryday, IReadOnlyList<(Category Category, decimal Amount)> Top,
     IReadOnlyList<Transaction> Unusual, decimal PutAside, IReadOnlyList<DueBill> Upcoming, string Suggestion, bool HasData);
 
 public static partial class Analysis
@@ -127,22 +128,25 @@ public static partial class Analysis
         var from = to.AddDays(-6);
         var week = book.Transactions.Between(from, to).ToList();
         var spent = week.Spent();
+        var billed = book.Bills.Select(b => b.CategoryId).ToHashSet();
         var first = book.Transactions.Count == 0 ? today : book.Transactions.Min(t => t.Date);
         var earlier = Enumerable.Range(1, 8).Select(i => from.AddDays(-7 * i)).Where(d => d >= first)
-            .Select(d => book.Transactions.Between(d, d.AddDays(6)).Spent()).ToList();
+            .Select(d => Everyday(book.Transactions.Between(d, d.AddDays(6)))).ToList();
         var usual = Money.Round(Median(earlier));
+        decimal Everyday(IEnumerable<Transaction> ts) => ts.Where(t => t.CategoryId != Categories.Mortgage && !billed.Contains(t.CategoryId)).Spent();
         var top = week.Where(t => t.Kind == TxKind.Expense).GroupBy(t => t.CategoryId).Select(g => (Categories.Get(g.Key), g.Spent()))
             .Where(x => x.Item2 > 0).OrderByDescending(x => x.Item2).Take(4).ToList();
 
         var month = Money.Month(book, today);
         var worst = month.Lines.Where(l => l.Pace is Pace.Over or Pace.Tight).OrderByDescending(l => l.Projected - l.Limit).FirstOrDefault();
         var suggestion = week.Count == 0 ? "No transactions for this week yet. Import your latest statement for a proper review."
-            : worst is { Pace: Pace.Over } ? $"{worst.Category.Name} is over its budget. You have {Nz(month.Flex)} of slack in other categories that could cover it."
+            : worst is { Pace: Pace.Over } ? $"{worst.Category.Name} is over its budget by {Nz(-worst.Remaining)}. " + (month.Flex >= -worst.Remaining
+                ? $"You have {Nz(month.Flex)} of slack in other categories that could cover it." : "If that keeps happening, the limit may simply be too low.")
             : worst is not null ? $"Keep {worst.Category.Name.ToLowerInvariant()} to about {Nz(worst.SafePerDay)} a day and you'll finish the month on budget."
             : month.Lines.Count == 0 ? "Set a budget for one or two categories to see how you're tracking."
             : "Everything's on track. Keep doing what you're doing.";
 
-        return new(from, to, week.Income(), spent, usual, top, Unusual(book, from, to),
+        return new(from, to, week.Income(), spent, Everyday(week), usual, top, Unusual(book, from, to),
             book.Contributions.Where(c => c.Date >= from && c.Date <= to).Sum(c => c.Amount),
             Money.DueBefore(book, today.AddDays(8)), suggestion, week.Count > 0);
     }

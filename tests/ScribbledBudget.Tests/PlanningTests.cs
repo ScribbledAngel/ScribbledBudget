@@ -85,6 +85,16 @@ public class PlanningTests
     }
 
     [Fact]
+    public void A_mortgage_week_is_not_called_a_big_spending_week()
+    {
+        var l = New(main);
+        foreach (var d in new[] { "2026-04-14", "2026-04-21", "2026-04-28", "2026-05-05" }) l.Put(main, d, -100, "Shop", "groceries");
+        l.Put(main, "2026-05-06", -980, "Home loan", "mortgage");
+        var r = Analysis.Review(l.Book, D("2026-05-10"));
+        Assert.Equal((1080m, 100m, 100m), (r.Spent, r.Everyday, r.UsualEveryday));
+    }
+
+    [Fact]
     public void Streak_survives_until_the_week_is_missed()
     {
         var l = New(main);
