@@ -62,31 +62,31 @@ flexibility elsewhere, never moved silently.
 ## Phases
 
 ### Phase 1: foundations
-- [ ] Accounts: everyday, savings, investment, mortgage/loan, property
-- [ ] CSV import with preview, NZ date formats and duplicate detection
-- [ ] Categorisation rules
-- [ ] Internal transfer detection
-- [ ] Monthly budgets with pace
-- [ ] Available to spend, with breakdown
+- [x] Accounts: everyday, savings, investment, mortgage/loan, property
+- [x] CSV import with preview, NZ date formats and duplicate detection
+- [x] Categorisation rules
+- [x] Internal transfer detection
+- [x] Monthly budgets with pace
+- [x] Available to spend, with breakdown
 
 ### Phase 2: goals and property
-- [ ] Savings pots: target, date, priority, recommended weekly amount, estimated finish
-- [ ] Recurring bills
-- [ ] What-if calculator
-- [ ] Mortgage payoff projection
-- [ ] Property cash flow and maintenance sinking fund
+- [x] Savings pots: target, date, priority, recommended weekly amount, estimated finish
+- [x] Recurring bills
+- [x] What-if calculator
+- [x] Mortgage payoff projection
+- [x] Property cash flow and maintenance sinking fund
 
 ### Phase 3: automation
-- [ ] Recurring transaction detection (on device)
+- [x] Recurring transaction detection (on device)
 - [ ] Bill reminders
-- [ ] Encrypted backup and restore
+- [x] Encrypted backup and restore
 - [ ] Bank sync: **needs a decision** on an NZ open banking provider, an account with them, and a
       small server to hold provider credentials. Read-only access only.
 
 ### Phase 4: intelligence
-- [ ] Rule-based insights: unusual spending, category drift, price changes
-- [ ] Weekly review
-- [ ] Streaks, no-spend days, achievements
+- [x] Rule-based insights: unusual spending, category drift, price changes
+- [x] Weekly review
+- [x] Streaks, no-spend days, achievements
 - [ ] Optional AI commentary: **needs a decision**, because it would send financial data off the device
 
 ## Security
