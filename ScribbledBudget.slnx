@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ScribbledBudget.App/ScribbledBudget.App.csproj" />
+    <Project Path="src/ScribbledBudget.Core/ScribbledBudget.Core.csproj" />
+    <Project Path="src/ScribbledBudget.Data/ScribbledBudget.Data.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ScribbledBudget.Tests/ScribbledBudget.Tests.csproj" />
+  </Folder>
+</Solution>
