@@ -78,7 +78,7 @@ flexibility elsewhere, never moved silently.
 
 ### Phase 3: automation
 - [x] Recurring transaction detection (on device)
-- [ ] Bill reminders
+- [x] Bill and weekly review reminders
 - [x] Encrypted backup and restore
 - [ ] Bank sync: **needs a decision** on an NZ open banking provider, an account with them, and a
       small server to hold provider credentials. Read-only access only.
@@ -102,3 +102,14 @@ flexibility elsewhere, never moved silently.
 - "You haven't used this subscription" cannot be known from bank transactions. The app will list
   subscriptions with their yearly cost and ask, rather than claim to know.
 - Projections assume steady contributions and are estimates, not financial advice.
+
+## Added from real use
+
+- [x] Account ownership: account numbers, the shared customer number behind suffixes, and your own name
+      decide what is a transfer, even when only one side has been imported
+- [x] Account numbers learned from matched transfers
+- [x] Refunds reduce the spending they came from; expense claims are neither income nor spending
+- [x] Payday plan: bills, spending, goals and the rest to savings, per pay
+- [x] Month-by-month history with averages
+- [x] Keyword list import
+- [x] Property equity after selling costs

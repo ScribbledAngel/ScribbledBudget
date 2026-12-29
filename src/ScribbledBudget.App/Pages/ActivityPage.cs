@@ -30,7 +30,7 @@ public class ActivityPage : ContentPage
                 if (holder.BindingContext is not Transaction t) return;
                 var c = Categories.Get(t.CategoryId);
                 var account = App.Ledger.Book.Accounts.FirstOrDefault(a => a.Id == t.AccountId)?.Name;
-                holder.Content = Ui.Row(c.Emoji, t.Payee, $"{c.Name} · {account}", (t.Amount > 0 ? "+" : "") + Ui.Nz(t.Amount, true),
+                holder.Content = Ui.Row(c.Emoji, Analysis.Tidy(t.Payee), $"{c.Name} · {account}", (t.Amount > 0 ? "+" : "") + Ui.Nz(t.Amount, true),
                     t.Kind == TxKind.Income ? Pal.Good : t.Kind == TxKind.Transfer ? Pal.Muted : Pal.Ink, async () => await Navigation.PushAsync(new TransactionPage(t)));
             };
             return holder;
@@ -175,7 +175,12 @@ public class ImportPage : BasePage
             string text;
             using (var reader = new StreamReader(await file.OpenReadAsync())) text = await reader.ReadToEndAsync();
             var (account, ledger) = (_account, Ledger);
-            _preview = await Task.Run(() => ledger.Preview(account, CsvImport.Parse(text)));
+            // Some banks only put the account number in the file name.
+            var parsed = CsvImport.Parse(text);
+            parsed = parsed with { Number = parsed.Number ?? AccountNumber.Find(file.FileName) };
+            if (parsed.Number is { } n && AccountNumber.Find(account.Number) is { } expected && n != expected
+                && !await Sure("Is this the right account?", $"The file looks like it's for {n}, but {account.Name} is {expected}.", "Use it anyway")) return;
+            _preview = await Task.Run(() => ledger.Preview(account, parsed));
             // First import into an account whose balance was typed in: that balance already includes this history.
             _keep = !Book.Transactions.Any(t => t.AccountId == account.Id);
             Render();

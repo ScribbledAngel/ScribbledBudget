@@ -19,7 +19,7 @@ public static class SampleData
         {
             if (d > today || d < start) return;
             var t = new Transaction { AccountId = a.Id, Date = d, Amount = Money.Round(amount), Payee = payee };
-            Classifier.Set(t, category);
+            Classifier.Set(t, category, byUser: true);
             book.Transactions.Add(t);
         }
 

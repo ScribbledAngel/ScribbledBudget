@@ -22,7 +22,7 @@ public class InsightsPage() : BasePage("Insights", isTab: true)
         yield return Ui.Head("Worth knowing");
         var insights = Analysis.Insights(Book, Today);
         if (insights.Count == 0) yield return Ui.Card(Ui.Text("Nothing unusual. That's a good thing.", 14, Pal.Muted));
-        foreach (var i in insights) yield return Show(i, i.Emoji == "🧩" ? () => Go(new ActivityPage(true)) : null);
+        foreach (var i in insights) yield return Show(i, i.Emoji switch { "🧩" => () => Go(new ActivityPage(true)), "🪪" => () => Go(new OwnershipPage()), _ => (Action?)null });
 
         var spend = Book.Transactions.Between(Today.MonthStart(), Today).Where(t => t.Kind == TxKind.Expense).GroupBy(t => Categories.Get(t.CategoryId).Group)
             .Select(g => (g.Key, Amount: g.Spent())).Where(x => x.Amount > 0).OrderByDescending(x => x.Amount).ToList();

@@ -10,7 +10,7 @@ public interface IBookStore
 
 public enum ImportStatus { New, AlreadyImported, ReplacesManual }
 public record ImportItem(CsvRow Row, Transaction Transaction, ImportStatus Status, Transaction? Replaces);
-public record ImportPreview(Account Account, IReadOnlyList<ImportItem> Items, IReadOnlyList<CsvProblem> Problems, decimal? StatementBalance)
+public record ImportPreview(Account Account, IReadOnlyList<ImportItem> Items, IReadOnlyList<CsvProblem> Problems, decimal? StatementBalance, AccountNumber? Number = null)
 {
     public int NewCount => Items.Count(i => i.Status != ImportStatus.AlreadyImported);
     public int RepeatCount => Items.Count(i => i.Status == ImportStatus.AlreadyImported);
@@ -104,7 +104,7 @@ public class Ledger(IBookStore store)
         if (Book.Transactions.FirstOrDefault(x => x.Id == t.TransferPairId) is { } pair && categoryId != Categories.Transfer)
         {
             pair.TransferPairId = null; t.TransferPairId = null;
-            Classifier.Classify(pair, AccountOf(pair), Book.Rules);
+            Classifier.Classify(pair, AccountOf(pair), Book.Rules, new Ownership(Book));
             changed.Add(pair);
         }
         Classifier.Set(t, categoryId, byUser: true);
@@ -148,6 +148,7 @@ public class Ledger(IBookStore store)
         var seen = mine.Where(t => t.ImportKey != "").GroupBy(t => t.ImportKey).ToDictionary(g => g.Key, g => g.Count());
         var manual = mine.Where(t => t.IsManualEntry).ToList();
         var items = new List<ImportItem>();
+        var own = new Ownership(Book);
         foreach (var r in csv.Rows)
         {
             var key = KeyOf(r);
@@ -157,12 +158,12 @@ public class Ledger(IBookStore store)
             var typed = manual.Where(m => m.Amount == r.Amount && Math.Abs(m.Date.DayNumber - r.Date.DayNumber) <= 3)
                 .MinBy(m => Math.Abs(m.Date.DayNumber - r.Date.DayNumber));
             if (typed is not null) manual.Remove(typed);
-            Classifier.Classify(t, account, Book.Rules);
+            Classifier.Classify(t, account, Book.Rules, own);
             if (typed is not null && !Categories.IsUnsorted(typed.CategoryId))
                 (t.CategoryId, t.Kind, t.IsProperty, t.IsUserClassified) = (typed.CategoryId, typed.Kind, typed.IsProperty, typed.IsUserClassified);
             items.Add(new(r, t, typed is null ? ImportStatus.New : ImportStatus.ReplacesManual, typed));
         }
-        return new(account, items, csv.Problems, csv.StatementBalance);
+        return new(account, items, csv.Problems, csv.StatementBalance, csv.Number);
     }
 
     /// <param name="balanceNow">The account's true balance after this import. Null adds the new amounts to the current balance.</param>
@@ -170,19 +171,20 @@ public class Ledger(IBookStore store)
     {
         var use = preview.Items.Where(i => i.Status != ImportStatus.AlreadyImported).ToList();
         var replaced = use.Where(i => i.Replaces is not null).Select(i => i.Replaces!).ToList();
-        AddAll(use.Select(i => i.Transaction).ToList(), replaced, preview.Account, balanceNow);
+        AddAll(use.Select(i => i.Transaction).ToList(), replaced, preview.Account, balanceNow, preview.Number);
     }
 
-    void AddAll(List<Transaction> added, List<Transaction> removed, Account? account = null, decimal? balanceNow = null)
+    void AddAll(List<Transaction> added, List<Transaction> removed, Account? account = null, decimal? balanceNow = null, AccountNumber? number = null)
     {
-        foreach (var t in added) Classifier.Classify(t, AccountOf(t), Book.Rules);
         var save = new List<IEntity>(added);
         var goneIds = removed.Select(r => r.Id).ToHashSet();
         foreach (var t in Book.Transactions.Where(t => t.TransferPairId is { } p && goneIds.Contains(p))) { t.TransferPairId = null; save.Add(t); }
 
         Book.Transactions.RemoveAll(t => goneIds.Contains(t.Id));
         Book.Transactions.AddRange(added);
-        save.AddRange(Classifier.PairTransfers(Book));
+        if (account is not null && account.Number == "" && number is { } n) { account.Number = n.ToString(); save.Add(account); }
+        // New rows can explain old ones (the other half of a transfer, an account number), so look at everything again.
+        save.AddRange(Resort());
         save.AddRange(SettleBills(added));
         if (account is not null && balanceNow is { } b)
         {
@@ -190,6 +192,61 @@ public class Ledger(IBookStore store)
             save.Add(account);
         }
         Commit(save.DistinctBy(e => e.Id).ToList(), removed);
+    }
+
+    /// <summary>Raise this when the automatic sorting improves, so existing books are sorted again once.</summary>
+    const int SorterVersion = 2;
+
+    /// <summary>Brings a book sorted by an older version of the app up to date.</summary>
+    public void Upgrade()
+    {
+        if (Book.Settings.SortedBy >= SorterVersion || Book.Settings.IsSample) return;
+        Book.Settings.SortedBy = SorterVersion;
+        Commit([Book.Settings, .. Resort()], []);
+    }
+
+    /// <summary>Adds rules from a list, replacing any for the same words. Returns how many transactions changed.</summary>
+    public int AddRules(IEnumerable<Rule> rules)
+    {
+        var items = new List<IEntity>();
+        foreach (var r in rules)
+        {
+            if (Book.Rules.FirstOrDefault(x => x.Direction == r.Direction && x.Contains.Equals(r.Contains, StringComparison.OrdinalIgnoreCase)) is { } old) r.Id = old.Id;
+            items.Add(r);
+        }
+        foreach (var e in items) Upsert(e);
+        var sorted = Resort();
+        Commit([.. items, .. sorted], []);
+        return sorted.Count(e => e is Transaction);
+    }
+
+    /// <summary>Saves changes to who owns what, then sorts every transaction again with that knowledge.</summary>
+    public void SaveAndResort(params IEntity[] items)
+    {
+        foreach (var e in items) Upsert(e);
+        Commit([.. items, .. Resort()], []);
+    }
+
+    /// <summary>Sorts everything the user hasn't sorted by hand and returns what changed.</summary>
+    List<IEntity> Resort()
+    {
+        var ts = Book.Transactions;
+        var before = ts.ToDictionary(t => t.Id, State);
+        var numbers = Book.Accounts.ToDictionary(a => a.Id, a => a.Number);
+        var byId = ts.ToDictionary(t => t.Id);
+        for (var pass = 0; pass < 2; pass++)
+        {
+            // Leave a pair alone when either half was confirmed by hand.
+            foreach (var t in ts.Where(t => t.TransferPairId is { } p && !(t.IsUserClassified || byId.TryGetValue(p, out var o) && o.IsUserClassified)).ToList()) t.TransferPairId = null;
+            var own = new Ownership(Book);
+            foreach (var t in ts) Classifier.Classify(t, AccountOf(t), Book.Rules, own);
+            Classifier.PairTransfers(Book);
+            if (!Classifier.LearnNumbers(Book)) break; // a newly learned number may explain more, so go round once more
+        }
+        Classifier.MatchRefunds(Book);
+        return [.. ts.Where(t => before[t.Id] != State(t)), .. Book.Accounts.Where(a => numbers[a.Id] != a.Number)];
+
+        static (string, TxKind, bool, Guid?) State(Transaction t) => (t.CategoryId, t.Kind, t.IsProperty, t.TransferPairId);
     }
 
     /// <summary>Moves a bill on when a payment that looks like it turns up near its due date.</summary>

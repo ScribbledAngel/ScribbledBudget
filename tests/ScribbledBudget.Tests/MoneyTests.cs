@@ -134,3 +134,19 @@ public class MoneyTests
         Assert.Null(l.Book.Bills[0].AccountId);
     }
 }
+
+public class ReminderTests
+{
+    [Fact]
+    public void Reminds_the_day_before_and_keeps_details_private_when_locked()
+    {
+        var b = new Book { Accounts = { Acc("Main", opening: 500) }, Bills = { new() { Name = "Power", Amount = 150, NextDue = D("2026-05-12"), AnchorDay = 12 } } };
+        Assert.Empty(Reminders.For(b, D("2026-05-09"), false));
+        var r = Assert.Single(Reminders.For(b, D("2026-05-11"), false));
+        Assert.Equal("Power is due tomorrow", r.Title);
+        Assert.Contains("$150.00", r.Body);
+        var hidden = Assert.Single(Reminders.For(b, D("2026-05-11"), true));
+        Assert.DoesNotContain("Power", hidden.Title + hidden.Body);
+        Assert.DoesNotContain("150", hidden.Title + hidden.Body);
+    }
+}

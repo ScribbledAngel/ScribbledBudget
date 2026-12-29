@@ -9,7 +9,10 @@ public class ClassifierTests
 
     [Theory]
     [InlineData(2600, "ACME LTD", "SALARY", "salary", TxKind.Income)]
-    [InlineData(-300, "Simplicity", "home", "mortgage", TxKind.Expense)]
+    [InlineData(-300, "DIRECT DEBIT - SIMPLICITY FHM", "", "mortgage", TxKind.Expense)]
+    [InlineData(-300, "Simplicity", "mortgage", "mortgage", TxKind.Expense)]
+    [InlineData(-50, "SIMPLICITY INVE", "", "investment", TxKind.Investment)]
+    [InlineData(-108, "Pak n Save Anytown Fuel", "", "petrol", TxKind.Expense)]
     [InlineData(150, "Simplicity", "withdrawal", "transfer", TxKind.Transfer)]
     [InlineData(-82.10, "PAK N SAVE", "", "groceries", TxKind.Expense)]
     [InlineData(-140, "Genesis Energy", "", "utilities", TxKind.Expense)]
@@ -77,7 +80,7 @@ public class ClassifierTests
     public void Mortgage_payment_stays_an_expense_when_the_lender_account_is_tracked_too()
     {
         var l = New(main, fund);
-        l.AddTransaction(Tx(main, "2026-05-01", -300, "Simplicity"));
+        l.AddTransaction(Tx(main, "2026-05-01", -300, "SIMPLICITY FHM"));
         l.AddTransaction(Tx(fund, "2026-05-01", 300, "Payment received"));
         Assert.Equal(300, l.Book.Transactions.Spent());
         Assert.Equal(0, l.Book.Transactions.Income());

@@ -136,3 +136,44 @@ public class SampleTests
         }
     }
 }
+
+public class TrackerIdeaTests
+{
+    readonly Account main = Acc("Main");
+
+    [Fact]
+    public void Payday_plan_spreads_bills_over_every_pay()
+    {
+        var l = New(main);
+        Assert.Null(PaydayPlan.For(l.Book, D("2026-05-20")));
+        foreach (var (d, a) in new[] { ("2026-04-01", 2000m), ("2026-04-15", 2000m), ("2026-04-29", 5000m) }) l.Put(main, d, a, "Work", "salary");
+        l.Save(new Bill { Name = "Rates", Amount = 2600, Frequency = Frequency.Yearly, CategoryId = "rates" }, new Bill { Name = "Loan", Amount = 300, Frequency = Frequency.Weekly, CategoryId = "mortgage" },
+            new Budget { CategoryId = "groceries", MonthlyLimit = 650 }, new Budget { CategoryId = "mortgage", MonthlyLimit = 1300 }, new Goal { Target = 1000, WeeklyContribution = 50 });
+        var p = PaydayPlan.For(l.Book, D("2026-05-01"))!;
+        Assert.Equal((2000m, 700m, 300m, 100m, 900m), (p.Pay, p.Bills, p.Everyday, p.Goals, p.Spare));
+    }
+
+    [Fact]
+    public void Keyword_list_becomes_rules_and_reports_what_it_cannot_place()
+    {
+        var r = RuleList.Parse("Keyword,Category\nCORNER BAKERY,Snacks\nACME,Salary\nFluffy,Fluffy\n\"Old Pub \",\"Dining Out (Restaurants, Takeout)\"\n");
+        Assert.Equal([("CORNER BAKERY", "snacks", Direction.Out), ("ACME", "salary", Direction.In), ("Old Pub", "eating-out", Direction.Out)], r.Rules.Select(x => (x.Contains, x.CategoryId, x.Direction)));
+        Assert.Equal(["Fluffy"], r.UnknownCategories);
+        var l = New(main);
+        l.AddTransaction(Tx(main, "2026-05-01", -9, "OLD PUB 12"));
+        Assert.Equal(1, l.AddRules(r.Rules));
+        Assert.Equal(0, l.AddRules(RuleList.Parse("OLD PUB,Dining Out").Rules));
+        Assert.Equal(3, l.Book.Rules.Count);
+    }
+
+    [Fact]
+    public void History_leaves_out_transfers_and_averages_full_months()
+    {
+        var l = New(main);
+        l.Put(main, "2026-03-01", 1000, "Work", "salary"); l.Put(main, "2026-03-05", -300, "Shop", "groceries"); l.Put(main, "2026-04-05", -100, "Shop", "groceries");
+        l.Put(main, "2026-04-06", -5000, "Mine", "transfer"); l.Put(main, "2026-05-01", -70, "Shop", "groceries");
+        var m = History.Months(l.Book, D("2026-05-10"));
+        Assert.Equal([700m, -100m, -70m], m.Select(x => x.Left));
+        Assert.Equal(200, Assert.Single(History.Averages(l.Book, D("2026-05-10"))).Average);
+    }
+}

@@ -52,6 +52,10 @@ public static partial class DeviceLock
         public override void OnAuthenticationError(Android.Hardware.Biometrics.BiometricErrorCode errorCode, Java.Lang.ICharSequence? errString) => done.TrySetResult(false);
     }
 
+    public static async Task<bool> AllowReminders() => !OperatingSystem.IsAndroidVersionAtLeast(33) || await Permissions.RequestAsync<Permissions.PostNotifications>() == PermissionStatus.Granted;
+    public static void ScheduleReminders(bool on) => DailyReminder.Schedule(on);
+    public static readonly bool HasReminders = true;
+
     /// <summary>Keeps balances out of screenshots and the recent-apps preview.</summary>
     public static void HideFromRecents(bool hide)
     {
@@ -62,5 +66,8 @@ public static partial class DeviceLock
     public static bool IsAvailable => false;
     public static Task<bool> Ask(string reason) => Task.FromResult(false);
     public static void HideFromRecents(bool hide) { }
+    public static Task<bool> AllowReminders() => Task.FromResult(false);
+    public static void ScheduleReminders(bool on) { }
+    public static readonly bool HasReminders = false;
 #endif
 }

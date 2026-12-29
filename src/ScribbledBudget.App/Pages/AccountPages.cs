@@ -32,6 +32,7 @@ public class AccountPage(Account? a) : BasePage(a is null ? "New account" : a.Na
         var name = Ui.Input(a?.Name ?? "", "e.g. Main account");
         var type = Ui.Choose("Type", types, t => t.Name, types.First(t => t.Type == (a?.Type ?? AccountType.Everyday)));
         var balance = Ui.MoneyInput(Math.Abs(now));
+        var number = Ui.Input(a?.Number ?? "", "00-0000-0000000-00");
         var overdrawn = a is { IsDebt: false } && now < 0;
         var spend = a?.IncludeInSpendable ?? true;
         var rate = Ui.MoneyInput(a?.AnnualRate); var pay = Ui.MoneyInput(a?.Repayment);
@@ -60,19 +61,24 @@ public class AccountPage(Account? a) : BasePage(a is null ? "New account" : a.Na
         yield return Ui.Field("Type", type);
         yield return Ui.Field("Balance today", balance, "For a mortgage or loan, enter what you still owe.");
         yield return extra;
+        yield return Ui.Field("Account number", number, "Optional. Lets me recognise transfers to this account.");
         yield return Ui.Btn("Save", () => Try(async () =>
         {
             if (string.IsNullOrWhiteSpace(name.Text)) { await Say("Name needed", "Give the account a name."); return; }
             decimal b = 0;
             if (!string.IsNullOrWhiteSpace(balance.Text) && !Ui.Read(balance, out b)) { await Say("Check the balance", "That doesn't look like an amount."); return; }
+            var typed = AccountNumber.Find(number.Text);
+            if (typed is null && !string.IsNullOrWhiteSpace(number.Text)) { await Say("Check the account number", "Use the form 00-0000-0000000-00, or leave it blank."); return; }
             var x = a ?? new Account();
+            x.Number = typed?.ToString() ?? "";
             x.Name = name.Text.Trim(); x.Type = types[type.SelectedIndex].Type;
             x.IncludeInSpendable = x.IsCash && spend;
             x.AnnualRate = x.IsDebt && Ui.Read(rate, out var r) ? r : null;
             x.Repayment = x.IsDebt && Ui.Read(pay, out var m) ? m : null;
             x.RepaymentFrequency = freqs[freq.SelectedIndex];
             var signed = x.IsDebt || overdrawn ? -Math.Abs(b) : Math.Abs(b);
-            if (signed != now || a is null) Ledger.SetBalance(x, signed); else Ledger.Save(x);
+            if (signed != now || a is null) Ledger.SetBalance(x, signed);
+            Ledger.SaveAndResort(x);
             await Navigation.PopAsync();
         }));
         if (a is null) yield break;

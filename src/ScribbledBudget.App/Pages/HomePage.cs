@@ -55,6 +55,8 @@ public class HomePage() : BasePage("Home", isTab: true)
 
         yield return Ui.Even(Ui.Btn("+ Add", () => Go(new AddPage())), Ui.Btn("Import", () => Go(new ImportPage()), true), Ui.Btn("Property", () => Go(new PropertyPage()), true));
 
+        yield return Ui.Even(Ui.Btn("💸  Payday plan", () => Go(new PaydayPage()), true), Ui.Btn("🗓️  History", () => Go(new HistoryPage()), true));
+
         yield return Ui.Split(Ui.Head("Next 14 days"), Ui.Tap(Ui.Text("All bills ›", 14, Pal.Primary, true), () => Go(new BillsPage()), "All bills"));
         var due = Money.DueBefore(Book, Today.AddDays(15));
         var suggested = Analysis.SuggestBills(Book, Today).Count;

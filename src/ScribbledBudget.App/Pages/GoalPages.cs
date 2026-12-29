@@ -158,10 +158,22 @@ public class PropertyPage() : BasePage("Property")
         {
             yield return Ui.Card(Ui.Stack(4, Ui.Small($"{Today:MMMM} so far"), Ui.Text($"{Ui.Nz(now.Net)}", 28, now.Net >= 0 ? Pal.Good : Pal.Ink, true),
                 Ui.Text(now.Net >= 0 ? "Positive cash flow this month." : "You're topping it up this month.", 14), Ui.Small($"In {Ui.Nz(now.Income)}, out {Ui.Nz(now.Costs)}")));
-            yield return Ui.Card(MonthBars.Create(months));
+            yield return Ui.Card(MonthBars.Create(months.Select(m => new MonthTotal(m.Month, m.Income, m.Costs)).ToList()));
             var from = Today.MonthStart().AddMonths(-5);
             var costs = Book.Transactions.Where(t => t.IsProperty && t.Kind == TxKind.Expense && t.Date >= from && t.Date <= Today).GroupBy(t => t.CategoryId).Select(g => (Categories.Get(g.Key), g.Spent())).OrderByDescending(x => x.Item2).ToList();
             if (costs.Count > 0) { yield return Ui.Head("Costs, last 6 months"); yield return Ui.Card(Ui.Stack(2, costs.Select(x => (View?)Ui.Row(x.Item1.Emoji, x.Item1.Name, null, Ui.Nz(x.Item2))).ToArray())); }
+        }
+
+        yield return Ui.Head("Equity");
+        var loans = -Book.Accounts.Where(a => a.Type == AccountType.Mortgage).Sum(Book.BalanceOf);
+        if (Book.Settings.PropertyValue is not { } value)
+            yield return Ui.Card(Ui.Text("Add what it's worth to see your equity ›", 14, Pal.Primary, true), () => Go(new EquityPage()), "Add property value");
+        else
+        {
+            var costs = Book.Settings.SellingCosts ?? 0;
+            yield return Ui.Card(Ui.Stack(8, Ui.Split(Ui.Text("If you sold today"), Ui.Text(Ui.Nz(value - loans - costs), 22, bold: true)),
+                Ui.Small($"Worth about {Ui.Nz(value)}, less {Ui.Nz(loans)} owing and {Ui.Nz(costs)} to sell."), loans == 0 ? Ui.Small("Add your mortgage as an account so it's counted.", Pal.Warn) : null,
+                value > 0 ? Ui.Small($"Equity before selling costs: {Math.Round((value - loans) / value * 100)}%") : null), () => Go(new EquityPage()), "Equity");
         }
 
         foreach (var a in Book.Accounts.Where(a => a.IsDebt))
@@ -177,5 +189,23 @@ public class PropertyPage() : BasePage("Property")
         if (Book.Goals.All(g => g.Name != "Home maintenance"))
             yield return Ui.Card(Ui.Stack(8, Ui.Text("🛠️  Start a maintenance fund", 16, bold: true), Ui.Small("A little each week means a broken hot water cylinder doesn't wreck your month.", Pal.Ink),
                 Ui.Btn("Set it up", () => Go(new GoalEditPage(new Goal { Name = "Home maintenance", Emoji = "🏡", Target = 2000, WeeklyContribution = 20 })), true)));
+    }
+}
+
+public class EquityPage() : BasePage("Property value")
+{
+    protected override bool Live => false;
+    protected override IEnumerable<View?> Build()
+    {
+        var value = Ui.MoneyInput(Book.Settings.PropertyValue); var costs = Ui.MoneyInput(Book.Settings.SellingCosts);
+        yield return Ui.Field("What's it worth?", value, "Your best estimate, or the council valuation.");
+        yield return Ui.Field("Cost to sell", costs, "Agent, legal and marketing. Optional.");
+        yield return Ui.Btn("Save", () => Try(async () =>
+        {
+            var s = Book.Settings;
+            s.PropertyValue = Ui.Read(value, out var v) && v > 0 ? v : null; s.SellingCosts = Ui.Read(costs, out var c) && c > 0 ? c : null;
+            Ledger.Save(s);
+            await Navigation.PopAsync();
+        }));
     }
 }

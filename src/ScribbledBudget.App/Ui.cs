@@ -152,29 +152,29 @@ public static class Ui
     }
 }
 
-/// <summary>Income beside costs for each month, with the figures printed underneath.</summary>
-public class MonthBars(IReadOnlyList<PropertyMonth> months) : IDrawable
+/// <summary>Money in beside money out for each month, with the figures printed underneath.</summary>
+public class MonthBars(IReadOnlyList<MonthTotal> months) : IDrawable
 {
-    public static View Create(IReadOnlyList<PropertyMonth> months)
+    public static View Create(IReadOnlyList<MonthTotal> months)
     {
         View Key(Color c, string name) => new HorizontalStackLayout { Spacing = 6, Children = { new BoxView { Color = c, WidthRequest = 12, HeightRequest = 12, CornerRadius = 3, VerticalOptions = LayoutOptions.Center }, Ui.Small(name) } };
         var chart = new GraphicsView { Drawable = new MonthBars(months), HeightRequest = 130, BackgroundColor = Colors.Transparent };
-        SemanticProperties.SetDescription(chart, string.Join(". ", months.Select(m => $"{m.Month:MMMM}: in {Ui.Nz(m.Income)}, out {Ui.Nz(m.Costs)}")));
+        SemanticProperties.SetDescription(chart, string.Join(". ", months.Select(m => $"{m.Month:MMMM}: in {Ui.Nz(m.Income)}, out {Ui.Nz(m.Spent)}")));
         var net = Ui.Even(months.Select(m => (View)Ui.Stack(0, Ui.Text($"{m.Month:MMM}", 12, Pal.Muted, align: TextAlignment.Center),
-            Ui.Text(Ui.Nz(m.Net), 12, bold: true, align: TextAlignment.Center))).ToArray());
+            Ui.Text(Ui.Nz(m.Left), 12, bold: true, align: TextAlignment.Center))).ToArray());
         net.ColumnSpacing = 0;
-        return Ui.Stack(8, new HorizontalStackLayout { Spacing = 16, Children = { Key(Pal.SeriesIn, "Money in"), Key(Pal.SeriesOut, "Costs"), } }, chart, net, Ui.Small("Figures show what was left each month."));
+        return Ui.Stack(8, new HorizontalStackLayout { Spacing = 16, Children = { Key(Pal.SeriesIn, "Money in"), Key(Pal.SeriesOut, "Money out"), } }, chart, net, Ui.Small("Figures show what was left each month."));
     }
 
     public void Draw(ICanvas canvas, RectF r)
     {
-        var max = (float)Math.Max(1, months.Max(m => Math.Max(m.Income, m.Costs)));
+        var max = (float)Math.Max(1, months.Max(m => Math.Max(m.Income, m.Spent)));
         float slot = r.Width / months.Count, bar = Math.Min(16, slot / 3), foot = r.Bottom - 1;
         for (var i = 0; i < months.Count; i++)
         {
             var mid = r.Left + slot * (i + .5f);
             Bar(mid - bar - 1, months[i].Income, Pal.SeriesIn);
-            Bar(mid + 1, months[i].Costs, Pal.SeriesOut);
+            Bar(mid + 1, months[i].Spent, Pal.SeriesOut);
         }
         canvas.StrokeColor = Pal.Line; canvas.StrokeSize = 1; canvas.DrawLine(r.Left, foot, r.Right, foot);
 

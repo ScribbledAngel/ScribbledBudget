@@ -5,7 +5,7 @@ public record Category(string Id, string Name, string Emoji, BudgetGroup Group, 
 public static class Categories
 {
     public const string UnsortedOut = "unsorted-out", UnsortedIn = "unsorted-in", Transfer = "transfer",
-        Mortgage = "mortgage", Groceries = "groceries", Rent = "rental-income", Subscriptions = "subscriptions";
+        Mortgage = "mortgage", Groceries = "groceries", Work = "work-expenses", Rent = "rental-income", Subscriptions = "subscriptions";
 
     public static readonly IReadOnlyList<Category> All =
     [
@@ -22,8 +22,11 @@ public static class Categories
         new("house-insurance", "House insurance", "🛡️", BudgetGroup.Essentials, TxKind.Expense, true),
         new("rates", "Rates", "🏛️", BudgetGroup.Essentials, TxKind.Expense, true),
         new("health", "Health", "🩺", BudgetGroup.Essentials, TxKind.Expense),
+        new("bank-fees", "Bank fees & tax", "🏦", BudgetGroup.Essentials, TxKind.Expense),
 
         new("eating-out", "Eating out", "🍜", BudgetGroup.Lifestyle, TxKind.Expense),
+        new("coffee", "Coffee & drinks", "☕", BudgetGroup.Lifestyle, TxKind.Expense),
+        new("snacks", "Snacks", "🍫", BudgetGroup.Lifestyle, TxKind.Expense),
         new("entertainment", "Entertainment", "🎬", BudgetGroup.Lifestyle, TxKind.Expense),
         new("shopping", "Shopping", "🛍️", BudgetGroup.Lifestyle, TxKind.Expense),
         new("travel", "Travel", "✈️", BudgetGroup.Lifestyle, TxKind.Expense),
@@ -37,11 +40,16 @@ public static class Categories
         new("garden", "Garden", "🌿", BudgetGroup.Household, TxKind.Expense),
         new("supplies", "Household supplies", "🧺", BudgetGroup.Household, TxKind.Expense),
 
+        new("personal-care", "Personal care", "🧴", BudgetGroup.Personal, TxKind.Expense),
+        new("gifts", "Gifts & donations", "💝", BudgetGroup.Personal, TxKind.Expense),
+        new("pets", "Pets", "🐾", BudgetGroup.Personal, TxKind.Expense),
         new("fitness", "Fitness", "🏃", BudgetGroup.Personal, TxKind.Expense),
         new("hobbies", "Hobbies", "🎲", BudgetGroup.Personal, TxKind.Expense),
         new(Subscriptions, "Subscriptions", "🔁", BudgetGroup.Personal, TxKind.Expense),
 
         new("investment", "Investing", "📈", BudgetGroup.Investments, TxKind.Investment),
+        // Neither spending nor income: you pay, then work pays you back.
+        new(Work, "Work expenses", "🧾", BudgetGroup.Other, TxKind.Transfer),
         new(Transfer, "Transfer", "↔️", BudgetGroup.Other, TxKind.Transfer),
         new(UnsortedOut, "Unsorted spending", "❔", BudgetGroup.Other, TxKind.Expense),
         new(UnsortedIn, "Unsorted deposit", "❔", BudgetGroup.Other, TxKind.Unsorted),

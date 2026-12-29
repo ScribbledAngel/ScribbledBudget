@@ -17,8 +17,13 @@ public static partial class Analysis
     [GeneratedRegex(@"[\d#*/\\.:-]+")] private static partial Regex Noise();
     [GeneratedRegex(@"\s+")] private static partial Regex Spaces();
 
+    [GeneratedRegex(@"^\s*(PMT TO|DIRECT DEBIT -|POS|D/C FROM|D/D TO|A/P TO|DC-|AP-|DD-)\s*", RegexOptions.IgnoreCase)] private static partial Regex BankPrefix();
+
+    /// <summary>Drops the bank's own shorthand from the front of a payee.</summary>
+    public static string Tidy(string payee) { var s = BankPrefix().Replace(payee, "").Trim(); return s == "" ? payee : s; }
+
     /// <summary>A payee name with card numbers, dates and references removed, for grouping.</summary>
-    public static string PayeeKey(string payee) => Spaces().Replace(Noise().Replace(payee, " "), " ").Trim().ToUpperInvariant();
+    public static string PayeeKey(string payee) => Spaces().Replace(Noise().Replace(Tidy(payee), " "), " ").Trim().ToUpperInvariant();
 
     static decimal Median(IEnumerable<decimal> xs)
     {
@@ -82,6 +87,10 @@ public static partial class Analysis
 
         if (s.Available < 0)
             list.Add(new("🫧", "Money's a bit tight before payday", $"Bills and savings plans come to {Nz(-s.Available)} more than your cash. Pausing a goal contribution is the easiest lever.", Tone.Heads_up));
+
+        var numbers = new Ownership(book).Unknown(book);
+        if (numbers.Count > 0)
+            list.Add(new("🪪", numbers.Count == 1 ? "Is this account yours?" : $"Are any of these {numbers.Count} accounts yours?", "Tell me once and I'll know whether it's a transfer or a payment.", Tone.Info));
 
         var unsorted = book.Transactions.Count(t => Categories.IsUnsorted(t.CategoryId) && t.Date >= today.AddDays(-60));
         if (unsorted > 0)

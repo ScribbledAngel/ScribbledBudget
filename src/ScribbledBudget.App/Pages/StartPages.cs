@@ -17,7 +17,11 @@ public class StartPage : ContentPage
         base.OnAppearing();
         if (_started) return;
         _started = true;
-        try { App.Ledger ??= await Vault.Open(); }
+        try
+        {
+            App.Ledger ??= await Vault.Open();
+            App.Ledger.Upgrade();
+        }
         catch (Exception e)
         {
             Content = new VerticalStackLayout { Padding = 28, Spacing = 12, VerticalOptions = LayoutOptions.Center, Children = {

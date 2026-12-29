@@ -30,6 +30,8 @@ public class Account : IEntity
     /// <summary>Balance before the first recorded transaction. Debts are negative.</summary>
     public decimal OpeningBalance { get; set; }
     public bool IncludeInSpendable { get; set; }
+    /// <summary>Bank account number, so payments that quote it are recognised as your own money moving.</summary>
+    public string Number { get; set; } = "";
     /// <summary>Loans only: annual interest rate as a percentage, e.g. 5.79.</summary>
     public decimal? AnnualRate { get; set; }
     public decimal? Repayment { get; set; }
@@ -132,7 +134,17 @@ public class Settings : IEntity
     public DateOnly? Payday { get; set; }
     public Frequency PayFrequency { get; set; } = Frequency.Fortnightly;
     public bool LockEnabled { get; set; }
+    public bool RemindersEnabled { get; set; }
     public bool IsSample { get; set; }
+    /// <summary>Names your own payments arrive under, comma separated.</summary>
+    public string MyNames { get; set; } = "";
+    /// <summary>Accounts that are yours but not tracked in the app.</summary>
+    public List<string> MyNumbers { get; set; } = [];
+    public List<string> OthersNumbers { get; set; } = [];
+    /// <summary>Which version of the automatic sorting last ran over the book.</summary>
+    public int SortedBy { get; set; }
+    public decimal? PropertyValue { get; set; }
+    public decimal? SellingCosts { get; set; }
 }
 
 /// <summary>Everything the app knows, held in memory.</summary>

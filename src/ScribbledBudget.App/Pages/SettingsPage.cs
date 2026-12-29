@@ -21,6 +21,20 @@ public class SettingsPage() : BasePage("Settings")
             await Say("Saved", $"Next payday: {PayCycle.For(s, Today).NextPayday:dddd d MMMM}.");
         }));
 
+        yield return Ui.Head("My own money");
+        yield return Ui.Card(Ui.Text("🪪  My accounts and names ›", 15, Pal.Primary, true), () => Go(new OwnershipPage()), "My accounts and names");
+
+        if (DeviceLock.HasReminders)
+        {
+            yield return Ui.Head("Reminders");
+            yield return Ui.Card(Ui.Toggle("Bills and weekly review", s.RemindersEnabled, v => Try(async () =>
+            {
+                if (v == s.RemindersEnabled) return;
+                if (v && !await DeviceLock.AllowReminders()) { await Say("Notifications are off", "Allow notifications for ScribbledBudget in your phone's settings, then try again."); Render(); return; }
+                s.RemindersEnabled = v; Ledger.Save(s); DeviceLock.ScheduleReminders(v);
+            }), "Around 9am, the day before a bill is due, and on Sundays"));
+        }
+
         yield return Ui.Head("Privacy");
         if (DeviceLock.IsAvailable)
             yield return Ui.Card(Ui.Toggle("Lock the app", s.LockEnabled, v => Try(async () =>
@@ -57,12 +71,29 @@ public class SettingsPage() : BasePage("Settings")
             if (!await Sure("Replace everything?", $"The backup has {book.Accounts.Count} accounts and {book.Transactions.Count} transactions. It replaces what's in the app now.", "Replace")) return;
             book.Settings.LockEnabled = Book.Settings.LockEnabled; // the lock belongs to this device, not the backup
             Ledger.Replace(book);
+            Ledger.Upgrade();
+            DeviceLock.ScheduleReminders(book.Settings.RemindersEnabled);
             await Navigation.PopAsync();
         }), true);
 
+        yield return Ui.Head("Things I've learned");
+        yield return Ui.Btn("Load a keyword list", () => Try(async () =>
+        {
+            var file = await FilePicker.Default.PickAsync(new PickOptions { PickerTitle = "Choose a CSV of keywords and categories" });
+            if (file is null) return;
+            string text;
+            using (var reader = new StreamReader(await file.OpenReadAsync())) text = await reader.ReadToEndAsync();
+            var list = RuleList.Parse(text);
+            if (list.Rules.Count == 0) { await Say("Nothing to load", "The file needs a keyword and a category on each line."); return; }
+            var skipped = list.UnknownCategories.Count > 0 ? $" I don't know these categories, so I'll skip them: {string.Join(", ", list.UnknownCategories)}." : "";
+            if (!await Sure($"Load {list.Rules.Count} keywords?", "They'll sort your transactions from now on. Anything you sorted by hand stays put." + skipped, "Load")) return;
+            var changed = Ledger.AddRules(list.Rules);
+            Render();
+            await Say("Loaded", $"{changed} transaction{(changed == 1 ? "" : "s")} sorted differently.");
+        }), true);
+        yield return Ui.Small("A CSV with a keyword and a category on each line, like a lookup sheet.");
         if (Book.Rules.Count > 0)
         {
-            yield return Ui.Head("Things I've learned");
             yield return Ui.Card(Ui.Stack(2, Book.Rules.OrderBy(r => r.Contains).Select(r => (View?)Ui.Split(
                 Ui.Row(Categories.Get(r.CategoryId).Emoji, r.Contains, $"{(r.Direction == Direction.In ? "Money in" : "Money out")} · {Categories.Get(r.CategoryId).Name}"),
                 Ui.Btn("Forget", () => Try(() => { Ledger.Delete(r); Render(); }), true, Pal.Warn))).ToArray()));

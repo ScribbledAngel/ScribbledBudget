@@ -7,7 +7,7 @@ namespace ScribbledBudget.Core;
 public record CsvRow(int Line, DateOnly Date, decimal Amount, string Payee, string Memo, string BankId);
 public record CsvProblem(int Line, string Reason);
 /// <param name="StatementBalance">Balance quoted in the file's heading, when the bank includes one.</param>
-public record CsvResult(List<CsvRow> Rows, List<CsvProblem> Problems, decimal? StatementBalance);
+public record CsvResult(List<CsvRow> Rows, List<CsvProblem> Problems, decimal? StatementBalance, AccountNumber? Number = null);
 
 /// <summary>Reads statement exports by looking at column headings, so it copes with the main NZ banks' layouts.</summary>
 public static partial class CsvImport
@@ -68,8 +68,9 @@ public static partial class CsvImport
             rows.Add(new(line, d, value, name, memo, At(id)));
         }
 
-        var m = LedgerBalance().Match(string.Join("\n", records.Take(h).Select(r => string.Join(",", r.Fields))));
-        return new(rows, problems, m.Success && TryMoney(m.Groups[1].Value, out var bal) ? bal : null);
+        var heading = string.Join("\n", records.Take(h).Select(r => string.Join(",", r.Fields)));
+        var m = LedgerBalance().Match(heading);
+        return new(rows, problems, m.Success && TryMoney(m.Groups[1].Value, out var bal) ? bal : null, AccountNumber.Find(heading));
     }
 
     static int Find(IReadOnlyList<string> head, string[] names)
@@ -88,7 +89,7 @@ public static partial class CsvImport
         return ok;
     }
 
-    static List<(int Line, List<string> Fields)> Read(string text)
+    internal static List<(int Line, List<string> Fields)> Read(string text)
     {
         var result = new List<(int, List<string>)>();
         var fields = new List<string>();
