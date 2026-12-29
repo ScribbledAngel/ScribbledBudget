@@ -58,6 +58,14 @@ public class PlanningTests
         Assert.Contains(insights, i => i.Title == "Eating out is up $100");
     }
 
+    [Fact]
+    public void Regular_petrol_stops_are_not_a_subscription()
+    {
+        var l = New(main);
+        foreach (var d in new[] { "2026-05-01", "2026-05-08", "2026-05-15" }) l.Put(main, d, -60, "Petrol station", "petrol");
+        Assert.Empty(Analysis.FindRecurring(l.Book, D("2026-05-16")));
+    }
+
     [Fact] public void Cancelled_subscriptions_drop_off() => Assert.Empty(Analysis.FindRecurring(Year().Book, D("2026-07-20")));
 
     [Fact]
@@ -101,5 +109,20 @@ public class PlanningTests
         Assert.False(Analysis.Review(b, D("2026-05-30")).HasData);
         Assert.Equal(0, Money.Spendable(b, D("2026-05-30")).Available);
         Assert.NotEmpty(Habits.Achievements(b, D("2026-05-30")));
+    }
+}
+
+public class SampleTests
+{
+    [Fact]
+    public void Sample_household_works_on_any_day_of_the_year()
+    {
+        for (var d = D("2027-01-01"); d.Year == 2027; d = d.AddDays(1))
+        {
+            var b = SampleData.Create(d);
+            Assert.True(Money.Spendable(b, d).Available > 0, d.ToString());
+            Assert.NotEmpty(Analysis.Insights(b, d));
+            Money.Month(b, d); Analysis.Review(b, d); Habits.Achievements(b, d); Habits.MonthlyChallenge(b, d);
+        }
     }
 }

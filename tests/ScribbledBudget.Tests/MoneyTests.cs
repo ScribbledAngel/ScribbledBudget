@@ -111,6 +111,8 @@ public class MoneyTests
         l.Save(new Budget { CategoryId = "mortgage", MonthlyLimit = 900 }, new Bill { Name = "Mortgage", CategoryId = "mortgage", Amount = 900, NextDue = D("2026-07-01"), AnchorDay = 1 });
         l.Put(main, "2026-06-01", -900, "Mortgage", "mortgage");
         Assert.Equal(900, Money.Month(l.Book, D("2026-06-02")).Lines[0].Projected);
+        l.Save(new Budget { Id = l.Book.Budgets[0].Id, CategoryId = "mortgage", MonthlyLimit = 1400 });
+        Assert.Equal(0, Money.Month(l.Book, D("2026-06-02")).Flex); // spare mortgage budget isn't fun money
     }
 
     [Fact]

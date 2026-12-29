@@ -12,11 +12,14 @@ public record Spendable(decimal Cash, decimal Bills, decimal SetAside, decimal P
 
 public enum Pace { Under, OnTrack, Tight, Over }
 
-public record BudgetLine(Category Category, decimal Limit, decimal Spent, decimal Projected, int DaysLeft, decimal DailyAverage, decimal Typical)
+public record BudgetLine(Category Category, decimal Limit, decimal Spent, decimal Projected, int DaysLeft, decimal DailyAverage, decimal Typical, bool IsBilled = false)
 {
     public decimal Remaining => Limit - Spent;
-    /// <summary>Likely to be left over at month end, so free for something else.</summary>
-    public decimal Flex => Math.Max(0, Limit - Projected);
+    /// <summary>
+    /// Likely to be left over at month end, so free for something else. Billed categories offer none:
+    /// a light month for a fortnightly bill is followed by a heavy one.
+    /// </summary>
+    public decimal Flex => IsBilled ? 0 : Math.Max(0, Limit - Projected);
     public decimal SafePerDay => Math.Max(0, Remaining) / Math.Max(1, DaysLeft);
     public Pace Pace => Spent > Limit ? Pace.Over : Projected > Limit * 1.02m ? Pace.Tight : Projected < Limit * 0.9m ? Pace.Under : Pace.OnTrack;
 }
@@ -114,7 +117,8 @@ public static class Money
         var average = spent / today.Day;
         var typical = Typical(book, b.CategoryId, today);
         decimal projected;
-        if (book.Bills.Any(x => x.CategoryId == b.CategoryId))
+        var billed = book.Bills.Any(x => x.CategoryId == b.CategoryId);
+        if (billed)
             // Billed categories arrive in lumps, so a daily average would mislead.
             projected = spent + due.Where(d => d.Bill.CategoryId == b.CategoryId).Sum(d => d.Amount);
         else
@@ -124,7 +128,7 @@ public static class Money
             var weight = (decimal)today.Day / days;
             projected = spent + left * (weight * average + (1 - weight) * usual);
         }
-        return new(Categories.Get(b.CategoryId), b.MonthlyLimit, spent, Round(projected), left, Round(average), typical);
+        return new(Categories.Get(b.CategoryId), b.MonthlyLimit, spent, Round(projected), left, Round(average), typical, billed);
     }
 
     public static List<PropertyMonth> Property(Book book, DateOnly today, int months = 6) =>

@@ -28,11 +28,14 @@ public static partial class Analysis
     static readonly (Frequency F, int Days, int Slack)[] Rhythms =
         [(Frequency.Weekly, 7, 1), (Frequency.Fortnightly, 14, 2), (Frequency.Monthly, 30, 4), (Frequency.Quarterly, 91, 8), (Frequency.Yearly, 365, 12)];
 
+    /// <summary>Shopping that can look regular by coincidence but is a choice each time, not a commitment.</summary>
+    static bool IsHabit(string categoryId) => categoryId is Categories.Groceries or "petrol" || Categories.Get(categoryId).Group == BudgetGroup.Lifestyle;
+
     /// <summary>Payments that arrive at a steady rhythm for a steady amount, and are still current.</summary>
     public static List<Recurring> FindRecurring(Book book, DateOnly today)
     {
         var found = new List<Recurring>();
-        foreach (var g in book.Transactions.Where(t => t.Kind == TxKind.Expense && t.Amount < 0).GroupBy(t => (PayeeKey(t.Payee), t.AccountId)))
+        foreach (var g in book.Transactions.Where(t => t.Kind == TxKind.Expense && t.Amount < 0 && !IsHabit(t.CategoryId)).GroupBy(t => (PayeeKey(t.Payee), t.AccountId)))
         {
             var ts = g.OrderBy(t => t.Date).ToList();
             if (ts.Count < 3 || g.Key.Item1 == "") continue;
@@ -104,7 +107,9 @@ public static partial class Analysis
 
         var recurring = FindRecurring(book, today);
         foreach (var r in recurring.Where(r => r.Last >= today.AddDays(-35) && r.PreviousAmount > 0 && r.Amount > r.PreviousAmount * 1.05m && r.Amount - r.PreviousAmount >= 1).Take(2))
-            list.Add(new("📈", $"{r.Payee} went up", $"From {Nz(r.PreviousAmount, true)} to {Nz(r.Amount, true)}, about {Nz((r.Amount - r.PreviousAmount) * r.Frequency.PerYear())} more a year.", Tone.Heads_up));
+            list.Add(r.CategoryId == "utilities"
+                ? new("💡", $"{r.Payee} was higher this time", $"{Nz(r.Amount, true)}, up from {Nz(r.PreviousAmount, true)}. Has your usage changed?", Tone.Info)
+                : new("📈", $"{r.Payee} went up", $"From {Nz(r.PreviousAmount, true)} to {Nz(r.Amount, true)}, about {Nz((r.Amount - r.PreviousAmount) * r.Frequency.PerYear())} more a year.", Tone.Heads_up));
 
         var subs = recurring.Where(r => r.CategoryId == Categories.Subscriptions).ToList();
         if (subs.Count > 0)
