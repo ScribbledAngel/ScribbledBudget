@@ -41,12 +41,14 @@ public class HomePage() : BasePage("Home", isTab: true)
 
         // 2. How much do I have? 3. Am I on track?
         var cash = Book.Accounts.Where(a => a.IsCash).Sum(Book.BalanceOf);
+        // Don't claim to be on track when a month of spending could be hiding in an account without statements.
+        var blind = new Ownership(Book).BlindSpots(Book, Today).Count > 0;
         yield return Ui.Even(
             Ui.Card(Ui.Stack(2, Ui.Small("Total cash"), Ui.Text(Ui.Nz(cash), 22, bold: true), Ui.Small($"{Book.Accounts.Count} account{(Book.Accounts.Count == 1 ? "" : "s")} ›")), () => Go(new AccountsPage()), "Total cash. Opens accounts."),
             Ui.Card(month.Lines.Count == 0
                 ? Ui.Stack(2, Ui.Small("On track?"), Ui.Text("Set a budget", 18, Pal.Primary, true), Ui.Small("Takes a minute ›"))
-                : Ui.Stack(2, Ui.Small("On track?"), Ui.Text(month.Ahead >= 0 ? "✓ Yes" : "! Not quite", 22, month.Ahead >= 0 ? Pal.Good : Pal.Warn, true),
-                    Ui.Small($"Heading {Ui.Nz(Math.Abs(month.Ahead))} {(month.Ahead >= 0 ? "under" : "over")}")), () => Go(new HealthPage()), "Budget health"));
+                : Ui.Stack(2, Ui.Small("On track?"), Ui.Text(blind ? "? Partly" : month.Ahead >= 0 ? "✓ Yes" : "! Not quite", 22, blind || month.Ahead < 0 ? Pal.Warn : Pal.Good, true),
+                    Ui.Small(blind ? "A statement is missing" : $"Heading {Ui.Nz(Math.Abs(month.Ahead))} {(month.Ahead >= 0 ? "under" : "over")}")), () => Go(new HealthPage()), "Budget health"));
         yield return Ui.Card(Ui.Stack(10,
             Ui.Split(Ui.Text($"{Today:MMMM}", 16, bold: true), Ui.Small($"day {Today.Day} of {Today.DaysInMonth()}")),
             Ui.Split(Ui.Text("Income"), Ui.Text(Ui.Nz(month.Income), 16, bold: true)),

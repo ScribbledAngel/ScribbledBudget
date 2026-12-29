@@ -88,7 +88,10 @@ public static partial class Analysis
         if (s.Available < 0)
             list.Add(new("🫧", "Money's a bit tight before payday", $"Bills and savings plans come to {Nz(-s.Available)} more than your cash. Pausing a goal contribution is the easiest lever.", Tone.Heads_up));
 
-        var numbers = new Ownership(book).Unknown(book);
+        var own = new Ownership(book);
+        foreach (var b in own.BlindSpots(book, today).Take(2))
+            list.Insert(0, new("🔦", $"I can't see what {b.Name} has spent", $"{Nz(b.Moved)} went into it {(b.SeenUntil is { } d ? $"since its statements stop on {d:d MMM yyyy}" : "in the last year, and it has no statements here")}. Until you import them, your spending looks lower than it is.", Tone.Heads_up));
+        var numbers = own.Unknown(book);
         if (numbers.Count > 0)
             list.Add(new("🪪", numbers.Count == 1 ? "Is this account yours?" : $"Are any of these {numbers.Count} accounts yours?", "Tell me once and I'll know whether it's a transfer or a payment.", Tone.Info));
 

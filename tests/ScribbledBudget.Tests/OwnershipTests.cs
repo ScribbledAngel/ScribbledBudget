@@ -74,6 +74,29 @@ public class OwnershipTests
     }
 
     [Fact]
+    public void My_name_as_a_bill_reference_does_not_hide_the_bill()
+    {
+        var l = New(card);
+        l.Save(new Settings { MyNames = "A B Sample" });
+        l.AddTransaction(Tx(card, "2026-05-01", -56.40m, "A B Sample DUE 010526"));
+        Assert.Equal(56.40m, l.Book.Transactions.Spent());
+    }
+
+    [Fact]
+    public void Warns_when_money_moves_to_an_account_whose_statements_have_run_out()
+    {
+        main.Number = "99-0001-0012345-02";
+        var l = New(incoming, main);
+        l.Put(main, "2026-02-01", -20, "Shop", "groceries");
+        l.AddTransaction(Tx(incoming, "2026-01-20", -400, "To 99-0001-0012345-002"));
+        l.AddTransaction(Tx(incoming, "2026-04-20", -500, "To 99-0001-0012345-002"));
+        var b = Assert.Single(new Ownership(l.Book).BlindSpots(l.Book, D("2026-05-01")));
+        Assert.Equal(("Main", 500m, (DateOnly?)D("2026-02-01")), (b.Name, b.Moved, b.SeenUntil));
+        l.Put(main, "2026-04-30", -480, "Shop", "groceries");
+        Assert.Empty(new Ownership(l.Book).BlindSpots(l.Book, D("2026-05-01")));
+    }
+
+    [Fact]
     public void Paying_my_own_mortgage_account_is_a_cost()
     {
         loan.Number = "99-0001-0012345-90";

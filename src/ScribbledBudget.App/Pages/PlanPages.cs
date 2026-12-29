@@ -28,6 +28,7 @@ public class HistoryPage() : BasePage("Month by month")
     {
         var months = History.Months(Book, Today);
         if (months.Count == 0) { yield return Ui.Empty("🗓️", "No history yet", "Import a statement to see how your months compare."); yield break; }
+        foreach (var i in Analysis.Insights(Book, Today).Where(i => i.Emoji == "🔦")) yield return InsightsPage.Show(i, () => Go(new ImportPage()));
         yield return Ui.Card(MonthBars.Create(months.TakeLast(6).ToList()));
         yield return Ui.Head("Every month");
         yield return Ui.Card(Ui.Stack(2, months.AsEnumerable().Reverse().Select(m => (View?)Ui.Row("🗓️", $"{m.Month:MMMM yyyy}", $"In {Ui.Nz(m.Income)}, out {Ui.Nz(m.Spent)}", Ui.Nz(m.Left), m.Left >= 0 ? Pal.Good : Pal.Warn)).ToArray()));

@@ -24,6 +24,9 @@ public readonly partial record struct AccountNumber(int Bank, int Branch, int Cu
 /// <summary>An account number seen in statements that nobody has identified yet.</summary>
 public record UnknownNumber(AccountNumber Number, int Count, decimal Out, decimal In, DateOnly Last);
 
+/// <summary>Your own money went somewhere the app has no statement for, so any spending from there is invisible.</summary>
+public record BlindSpot(string Name, decimal Moved, DateOnly? SeenUntil, Account? Account);
+
 /// <summary>Works out whether the other side of a payment is you.</summary>
 public class Ownership
 {
@@ -52,12 +55,28 @@ public class Ownership
     {
         // A number is firm evidence either way, so it outranks a name.
         if (AccountNumber.Find($"{t.Payee} {t.Memo}") is { } n) return IsMine(n);
+        // On money going out, your name is often just the reference on a bill, so it proves nothing.
+        if (t.Amount < 0) return false;
         var text = Letters(t.Payee);
         return _names.Any(text.Contains);
     }
 
     public List<UnknownNumber> Unknown(Book book) => book.Transactions
-        .Select(t => (t, n: AccountNumber.Find($"{t.Payee} {t.Memo}"))).Where(x => x.n is { } n && !IsMine(n) && !_others.Contains(n))
+        .Where(t => Categories.IsUnsorted(t.CategoryId)).Select(t => (t, n: AccountNumber.Find($"{t.Payee} {t.Memo}"))).Where(x => x.n is { } n && !IsMine(n) && !_others.Contains(n))
         .GroupBy(x => x.n!.Value).Select(g => new UnknownNumber(g.Key, g.Count(), -g.Where(x => x.t.Amount < 0).Sum(x => x.t.Amount), g.Where(x => x.t.Amount > 0).Sum(x => x.t.Amount), g.Max(x => x.t.Date)))
         .OrderByDescending(u => u.Out + u.In).ToList();
+
+    /// <summary>Transfers in the last year to an account of yours after its own statements run out.</summary>
+    public List<BlindSpot> BlindSpots(Book book, DateOnly today)
+    {
+        var last = book.Transactions.GroupBy(t => t.AccountId).ToDictionary(g => g.Key, g => g.Max(t => t.Date));
+        return book.Transactions.Where(t => t.Amount < 0 && t.CategoryId == Categories.Transfer && t.TransferPairId is null && t.Date > today.AddDays(-365))
+            .Select(t => (t, n: AccountNumber.Find($"{t.Payee} {t.Memo}"), to: Names(t))).Where(x => x.n is { } n && IsMine(n))
+            .Where(x => x.to is null || !last.TryGetValue(x.to.Id, out var seen) || x.t.Date > seen.AddDays(3))
+            .GroupBy(x => x.n!.Value).Select(g =>
+            {
+                var a = g.First().to;
+                return new BlindSpot(a?.Name ?? g.Key.ToString(), -g.Sum(x => x.t.Amount), a is not null && last.TryGetValue(a.Id, out var seen) ? seen : null, a);
+            }).Where(b => b.Moved >= 100).OrderByDescending(b => b.Moved).ToList();
+    }
 }
