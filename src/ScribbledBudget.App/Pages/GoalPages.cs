@@ -167,9 +167,9 @@ public class PropertyPage() : BasePage("Property")
         foreach (var p in Money.Pots(Book, Today))
         {
             yield return Ui.Head($"{p.Account.Name}, a typical week");
-            yield return Ui.Card(Ui.Stack(2, Ui.Row("🔑", "Rent", null, Ui.Nz(p.Rent, true)), Ui.Row("🙋", "You put in", null, Ui.Nz(p.Mine, true)), Ui.Row("👥", "Others put in", null, Ui.Nz(p.Others, true)),
-                Ui.Row("🏠", "Loan payments", null, Ui.Nz(-p.Loans, true)), p.OtherOut > 0 ? Ui.Row("📤", "Other money out", null, Ui.Nz(-p.OtherOut, true)) : null,
-                p.Loans > 0 ? Ui.Small($"Rent covers {Math.Round(p.Rent / p.Loans * 100)}% of the loans. Averaged over the last 4 weeks.") : null));
+            yield return Ui.Card(Ui.Stack(2, Ui.Row("🔑", "Rent", $"Your {p.Account.SharePercent:0.#}% is {Ui.Nz(p.MyRent, true)}", Ui.Nz(p.Rent, true)), Ui.Row("🙋", "You put in", null, Ui.Nz(p.Mine, true)), Ui.Row("👥", "Others put in", null, Ui.Nz(p.Others, true)),
+                p.MyLoans > 0 ? Ui.Row("🏠", "Your loan", null, Ui.Nz(-p.MyLoans, true)) : null, p.Loans > p.MyLoans ? Ui.Row("🏘️", p.MyLoans > 0 ? "The other owner's loan" : "Loan payments", null, Ui.Nz(p.MyLoans - p.Loans, true)) : null, p.OtherOut > 0 ? Ui.Row("📤", "Other money out", null, Ui.Nz(-p.OtherOut, true)) : null,
+                p.MyLoans > 0 ? Ui.Small($"Your part of the rent covers {Math.Round(p.MyRent / p.MyLoans * 100)}% of your loan. Averaged over the last 4 weeks.") : null));
         }
 
         yield return Ui.Head("Equity");

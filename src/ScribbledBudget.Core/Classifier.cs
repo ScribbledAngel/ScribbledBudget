@@ -23,7 +23,7 @@ public static partial class Classifier
         R("genesis energy", "utilities"), R("mercury", "utilities"), R("contact energy", "utilities"), R("meridian", "utilities"),
         R("electric kiwi", "utilities"), R("powershop", "utilities"), R("frank energy", "utilities"), R("watercare", "utilities"),
         R("spark", "phone"), R("one nz", "phone"), R("2degrees", "phone"), R("skinny", "phone"), R("orcon", "phone"),
-        R("council", "rates"), R("house insurance", "house-insurance"),
+        R("council", "rates"), R("house insurance", "house-insurance"), R("insurance", "insurance"),
         R("ami insurance", "insurance"), R("state insurance", "insurance"), R("tower insurance", "insurance"), R("aa insurance", "insurance"),
         R("pharmacy", "health"), R("chemist", "health"), R("medical", "health"), R("dental", "health"), R("dentist", "health"),
         R("uber eats", "eating-out"), R("ubereats", "eating-out"), R("mcdonald", "eating-out"), R("kfc", "eating-out"),

@@ -36,6 +36,7 @@ public class AccountPage(Account? a) : BasePage(a is null ? "New account" : a.Na
         var overdrawn = a is { IsDebt: false } && now < 0;
         var spend = a?.IncludeInSpendable ?? true;
         var rate = Ui.MoneyInput(a?.AnnualRate); var pay = Ui.MoneyInput(a?.Repayment);
+        var paidTo = Ui.Input(a?.PaidTo ?? "", "e.g. Mum");
         var freqs = Enum.GetValues<Frequency>();
         var freq = Ui.Choose("How often", freqs, f => $"Every {Ui.Every(f)}", a?.RepaymentFrequency ?? Frequency.Fortnightly);
 
@@ -52,6 +53,7 @@ public class AccountPage(Account? a) : BasePage(a is null ? "New account" : a.Na
             if (t is AccountType.Mortgage or AccountType.Loan)
             {
                 extra.Add(Ui.Field("Interest rate, % a year", rate)); extra.Add(Ui.Field("Repayment", pay)); extra.Add(Ui.Field("How often", freq));
+                extra.Add(Ui.Field("No statements? Who do you pay?", paidTo, "For a loan from family or friends. Payments to this name bring the balance down, after interest."));
             }
             else
             {
@@ -87,6 +89,9 @@ public class AccountPage(Account? a) : BasePage(a is null ? "New account" : a.Na
             x.Repayment = x.IsDebt && Ui.Read(pay, out var m) ? m : null;
             x.RepaymentFrequency = freqs[freq.SelectedIndex];
             var signed = x.IsDebt || overdrawn ? -Math.Abs(b) : Math.Abs(b);
+            x.PaidTo = x.IsDebt ? paidTo.Text?.Trim() ?? "" : "";
+            // A balance typed today already includes earlier payments.
+            if (x.PaidTo == "") x.BalanceDate = null; else if (x.BalanceDate is null || signed != now) x.BalanceDate = Today;
             if (signed != now || a is null) Ledger.SetBalance(x, signed);
             Ledger.SaveAndResort(x);
             await Navigation.PopAsync();

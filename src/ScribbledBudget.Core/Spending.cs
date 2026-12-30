@@ -34,20 +34,27 @@ public record MonthSummary(decimal Income, decimal Spent, decimal Planned, decim
 public record PropertyMonth(DateOnly Month, decimal Income, decimal Costs) { public decimal Net => Income - Costs; }
 
 /// <summary>A typical week in a shared account: who puts money in, and where it goes.</summary>
-public record Pot(Account Account, decimal Rent, decimal Mine, decimal Others, decimal Loans, decimal OtherOut);
+public record Pot(Account Account, decimal Rent, decimal Mine, decimal Others, decimal Loans, decimal OtherOut, decimal MyLoans)
+{
+    /// <summary>Your part of the rent, by how much of the property you own.</summary>
+    public decimal MyRent => Money.Round(Rent * (Account.SharePercent ?? 100) / 100);
+}
 
 public static class Money
 {
     public static List<Pot> Pots(Book book, DateOnly today, int weeks = 4)
     {
         var own = new Ownership(book);
+        // A loan payment is yours when it lands in a loan you track. A co-owner's loan isn't in the book.
+        var landed = book.Transactions.Join(book.Accounts.Where(a => a.IsDebt), t => t.AccountId, a => a.Id, (t, a) => (t.Id, Part: (a.SharePercent ?? 100) / 100)).ToDictionary(x => x.Id, x => x.Part);
         return book.Accounts.Where(a => a.IsShared && a.IsCash).Select(a =>
         {
-            var ts = book.Transactions.Where(t => t.AccountId == a.Id).Between(today.AddDays(1 - 7 * weeks), today).ToList();
+            var ts = book.Transactions.Where(t => t.AccountId == a.Id).Between(today.AddDays(-7 * weeks), today.AddDays(-1)).ToList(); // today may not be complete yet
             decimal Week(Func<Transaction, bool> f) => Round(ts.Where(f).Sum(t => t.Amount) / weeks);
             bool Mine(Transaction t) => t.Amount > 0 && t.CategoryId != Categories.Rent && own.IsWithMyself(t);
             return new Pot(a, Week(t => t.Amount > 0 && t.CategoryId == Categories.Rent), Week(Mine), Week(t => t.Amount > 0 && t.CategoryId != Categories.Rent && !Mine(t)),
-                -Week(t => t.Amount < 0 && t.CategoryId == Categories.Mortgage), -Week(t => t.Amount < 0 && t.CategoryId != Categories.Mortgage));
+                -Week(t => t.Amount < 0 && t.CategoryId == Categories.Mortgage), -Week(t => t.Amount < 0 && t.CategoryId != Categories.Mortgage),
+                -Round(ts.Where(t => t.Amount < 0 && t.TransferPairId is { } p && landed.ContainsKey(p)).Sum(t => t.Amount * landed[t.TransferPairId!.Value]) / weeks));
         }).Where(p => p.Rent + p.Mine + p.Others + p.Loans + p.OtherOut > 0).ToList();
     }
 

@@ -36,6 +36,10 @@ public class Account : IEntity
     public decimal? AnnualRate { get; set; }
     public decimal? Repayment { get; set; }
     public Frequency RepaymentFrequency { get; set; } = Frequency.Fortnightly;
+    /// <summary>For a loan with no statements, such as one from family: the name its payments go to in your other accounts.</summary>
+    public string PaidTo { get; set; } = "";
+    /// <summary>The day the balance was entered. Payments after it bring the balance down.</summary>
+    public DateOnly? BalanceDate { get; set; }
 
     /// <summary>Your part of an account owned with someone else, as a percentage. Null means it is all yours.</summary>
     public decimal? SharePercent { get; set; }
@@ -164,7 +168,20 @@ public class Book
     public List<Review> Reviews { get; set; } = [];
     public Settings Settings { get; set; } = new();
 
-    public decimal BalanceOf(Account a) => a.OpeningBalance + Transactions.Where(t => t.AccountId == a.Id).Sum(t => t.Amount);
+    public decimal BalanceOf(Account a) => a is { IsDebt: true, PaidTo: not "", BalanceDate: { } from }
+        ? FamilyLoan(a, from) : a.OpeningBalance + Transactions.Where(t => t.AccountId == a.Id).Sum(t => t.Amount);
+
+    /// <summary>Adds daily interest up to each payment, then takes the payment off.</summary>
+    decimal FamilyLoan(Account a, DateOnly from)
+    {
+        var owing = -a.OpeningBalance;
+        foreach (var t in Transactions.Where(t => t.AccountId != a.Id && t.Amount < 0 && t.Date > from && Classifier.ContainsWord($"{t.Payee} {t.Memo}", a.PaidTo)).OrderBy(t => t.Date))
+        {
+            owing += owing * (a.AnnualRate ?? 0) / 100 * (t.Date.DayNumber - from.DayNumber) / 365 + t.Amount;
+            from = t.Date;
+        }
+        return -Money.Round(owing);
+    }
     /// <summary>Your part of the balance.</summary>
     public decimal MineIn(Account a) => Money.Round(BalanceOf(a) * (a.SharePercent ?? 100) / 100);
     public decimal SavedFor(Goal g) => Contributions.Where(c => c.GoalId == g.Id).Sum(c => c.Amount);

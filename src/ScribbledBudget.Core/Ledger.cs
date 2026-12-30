@@ -204,7 +204,7 @@ public class Ledger(IBookStore store)
     }
 
     /// <summary>Raise this when the automatic sorting improves, so existing books are sorted again once.</summary>
-    const int SorterVersion = 9;
+    const int SorterVersion = 11;
 
     /// <summary>Brings a book sorted by an older version of the app up to date.</summary>
     public void Upgrade()

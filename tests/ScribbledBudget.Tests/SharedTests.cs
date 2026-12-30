@@ -34,8 +34,35 @@ public class SharedTests
         // The stall isn't mistaken for the other owner's identical deposit.
         Assert.Equal(["mortgage", "rates"], l.Book.Transactions.Where(t => t.AccountId == main.Id).Take(2).Select(t => t.CategoryId));
         Assert.Null(l.Book.Transactions[2].TransferPairId);
-        var p = Assert.Single(Money.Pots(l.Book, D("2026-05-07"), 1));
+        var p = Assert.Single(Money.Pots(l.Book, D("2026-05-08"), 1));
         Assert.Equal((480m, 136m, 6m, 420m, 0m), (p.Rent, p.Mine, p.Others, p.Loans, p.OtherOut));
+    }
+
+    [Fact]
+    public void A_loan_that_is_all_mine_can_be_paid_from_a_shared_account()
+    {
+        var l = Setup();
+        loan.SharePercent = null; loan.Number = "99-0001-0012345-07";
+        l.AddTransaction(Tx(pot, "2026-05-07", -400, "TO C D OTHER, A B SAMPLE - 08 LOAN PYMNT"));
+        l.SaveAndResort(loan);
+        l.AddTransaction(Tx(main, "2026-05-20", -30, "C Other 99-0001-0012345-000")); // still the other owner's account
+        Assert.Equal("mortgage", l.Book.Transactions[0].CategoryId);
+        Assert.Equal((0m, 172m, -580m), (l.Book.Transactions.Income(), l.Book.Transactions.Spent(), l.Book.MineIn(loan)));
+        var p = Assert.Single(Money.Pots(l.Book, D("2026-05-08"), 1));
+        Assert.Equal((240m, 420m, 820m), (p.MyRent, p.MyLoans, p.Loans));
+    }
+
+    [Fact]
+    public void Family_loan_goes_down_with_payments_after_interest()
+    {
+        var family = Acc("Family loan", AccountType.Loan, -36500);
+        (family.PaidTo, family.BalanceDate, family.AnnualRate) = ("Aunty", D("2026-05-01"), 10);
+        var l = New(main, family);
+        l.AddTransaction(Tx(main, "2026-05-01", -900, "Aunty")); // already in the balance that was typed in
+        l.AddTransaction(Tx(main, "2026-05-31", -1000, "Aunty"));
+        Assert.Equal(-35800, l.Book.BalanceOf(family)); // 30 days at $10 a day, less $1,000
+        l.AddTransaction(Tx(main, "2026-06-01", -50, "Aunt Betty's Pies"));
+        Assert.Equal(-35800, l.Book.BalanceOf(family));
     }
 
     [Fact]

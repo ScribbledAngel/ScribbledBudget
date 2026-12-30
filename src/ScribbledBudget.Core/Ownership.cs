@@ -42,7 +42,7 @@ public class Ownership
     {
         foreach (var a in book.Accounts)
             if (AccountNumber.Find(a.Number) is { } n) { _tracked.Add((n, a)); _mine.Add(n); if (a.IsShared) _shared.Add(n); }
-        SharedCost = book.Accounts.Any(a => a.IsShared && a.Type == AccountType.Mortgage) ? Categories.Mortgage : "shared-costs";
+        SharedCost = book.Accounts.Any(a => a.Type == AccountType.Mortgage && (a.IsShared || AccountNumber.Find(a.Number) is { } n && _shared.Any(n.SameCustomer))) ? Categories.Mortgage : "shared-costs";
         foreach (var s in book.Settings.MyNumbers) if (AccountNumber.Find(s) is { } n) _mine.Add(n);
         foreach (var s in book.Settings.OthersNumbers) if (AccountNumber.Find(s) is { } n) _others.Add(n);
         _names = book.Settings.MyNames.Split([',', '\n'], StringSplitOptions.RemoveEmptyEntries).Select(Letters).Where(n => n.Length >= 5).ToList();
@@ -53,7 +53,7 @@ public class Ownership
     /// <summary>The tracked account a payment names by number, if there is one.</summary>
     public Account? Names(Transaction t) => AccountNumber.Find($"{t.Payee} {t.Memo}") is { } n ? _tracked.FirstOrDefault(x => x.Number == n).Account : null;
 
-    public bool IsMine(AccountNumber n) => !_others.Contains(n) && (_mine.Contains(n) || _mine.Any(m => !_shared.Contains(m) && n.SameCustomer(m))); // a joint account's other suffixes may be the co-owner's
+    public bool IsMine(AccountNumber n) => !_others.Contains(n) && (_mine.Contains(n) || _mine.Any(n.SameCustomer) && !_shared.Any(n.SameCustomer)); // a joint account's other suffixes may be the co-owner's
     public bool IsOthers(Transaction t) => AccountNumber.Find($"{t.Payee} {t.Memo}") is { } n && _others.Contains(n);
 
     public bool IsWithMyself(Transaction t)
