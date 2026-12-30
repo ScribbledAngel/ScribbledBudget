@@ -37,6 +37,10 @@ public class Account : IEntity
     public decimal? Repayment { get; set; }
     public Frequency RepaymentFrequency { get; set; } = Frequency.Fortnightly;
 
+    /// <summary>Your part of an account owned with someone else, as a percentage. Null means it is all yours.</summary>
+    public decimal? SharePercent { get; set; }
+
+    public bool IsShared => SharePercent is not null;
     public bool IsDebt => Type is AccountType.Mortgage or AccountType.Loan;
     public bool IsCash => Type is AccountType.Everyday or AccountType.Savings or AccountType.Property;
     public static bool SpendableByDefault(AccountType type) => type is AccountType.Everyday or AccountType.Savings;
@@ -161,5 +165,7 @@ public class Book
     public Settings Settings { get; set; } = new();
 
     public decimal BalanceOf(Account a) => a.OpeningBalance + Transactions.Where(t => t.AccountId == a.Id).Sum(t => t.Amount);
+    /// <summary>Your part of the balance.</summary>
+    public decimal MineIn(Account a) => Money.Round(BalanceOf(a) * (a.SharePercent ?? 100) / 100);
     public decimal SavedFor(Goal g) => Contributions.Where(c => c.GoalId == g.Id).Sum(c => c.Amount);
 }

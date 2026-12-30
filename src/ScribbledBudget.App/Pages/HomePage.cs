@@ -40,7 +40,7 @@ public class HomePage() : BasePage("Home", isTab: true)
             yield return Ui.Card(Ui.Text("📅  Add your payday for a more accurate figure ›", 14, Pal.Primary, true), () => Go(new SettingsPage()), "Add your payday", Pal.Soft);
 
         // 2. How much do I have? 3. Am I on track?
-        var cash = Book.Accounts.Where(a => a.IsCash).Sum(Book.BalanceOf);
+        var cash = Book.Accounts.Where(a => a.IsCash).Sum(Book.MineIn);
         // Don't claim to be on track when a month of spending could be hiding in an account without statements.
         var blind = new Ownership(Book).BlindSpots(Book, Today).Count > 0;
         yield return Ui.Even(
@@ -118,7 +118,7 @@ public class HealthPage() : BasePage("Financial health")
         if (m.Lines.Count == 0) { yield return Ui.Empty("🎯", "No budgets yet", "Set a few limits and I'll tell you whether you're ahead or behind.", "Set budgets", () => Try(async () => { await Navigation.PopAsync(); await Shell.Current.GoToAsync("//budget"); })); yield break; }
         yield return Ui.Card(Ui.Stack(8, Ui.Text(m.Ahead >= 0 ? $"You're heading for {Ui.Nz(m.Ahead)} under budget." : $"You're heading for {Ui.Nz(-m.Ahead)} over budget.", 20, m.Ahead >= 0 ? Pal.Good : Pal.Warn, true),
             Ui.Small($"Budgeted {Ui.Nz(m.Planned)}. Spent {Ui.Nz(m.Spent)} so far, and about {Ui.Nz(m.Projected)} expected by month end.")));
-        var cash = Book.Accounts.Where(a => a.IsCash).Sum(Book.BalanceOf);
+        var cash = Book.Accounts.Where(a => a.IsCash).Sum(Book.MineIn);
         var months = Money.FullMonths(Book, Today);
         if (months.Count > 0)
         {

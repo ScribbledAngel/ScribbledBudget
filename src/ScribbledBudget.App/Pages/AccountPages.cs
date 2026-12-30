@@ -9,13 +9,13 @@ public class AccountsPage() : BasePage("Accounts")
     {
         if (Book.Accounts.Count > 0)
         {
-            var net = Book.Accounts.Sum(Book.BalanceOf);
-            yield return Ui.Card(Ui.Stack(2, Ui.Small("Everything you own, less what you owe"), Ui.Text(Ui.Nz(net), 28, bold: true), Ui.Small("House value isn't included.")));
+            var net = Book.Accounts.Sum(Book.MineIn);
+            yield return Ui.Card(Ui.Stack(2, Ui.Small("Everything you own, less what you owe"), Ui.Text(Ui.Nz(net), 28, bold: true), Ui.Small(Book.Accounts.Any(a => a.IsShared) ? "Only your part of shared accounts. House value isn't included." : "House value isn't included.")));
         }
         foreach (var g in Book.Accounts.GroupBy(a => a.IsDebt ? 2 : a.IsCash ? 0 : 1).OrderBy(g => g.Key))
         {
             yield return Ui.Head(g.Key switch { 0 => "Cash", 1 => "Investments", _ => "Owing" });
-            yield return Ui.Card(Ui.Stack(2, g.Select(a => (View?)Ui.Row(Emoji(a.Type), a.Name, a.IncludeInSpendable ? "Counts as spendable" : a.Type.ToString(), Ui.Nz(Book.BalanceOf(a), true), null, () => Go(new AccountPage(a)))).ToArray()));
+            yield return Ui.Card(Ui.Stack(2, g.Select(a => (View?)Ui.Row(Emoji(a.Type), a.Name, a.IsShared ? $"Shared · your {a.SharePercent:0.#}% is {Ui.Nz(Book.MineIn(a))}" : a.IncludeInSpendable ? "Counts as spendable" : a.Type.ToString(), Ui.Nz(Book.BalanceOf(a), true), null, () => Go(new AccountPage(a)))).ToArray()));
         }
         yield return Ui.Btn("Add an account", () => Go(new AccountPage(null)));
     }
@@ -39,6 +39,11 @@ public class AccountPage(Account? a) : BasePage(a is null ? "New account" : a.Na
         var freqs = Enum.GetValues<Frequency>();
         var freq = Ui.Choose("How often", freqs, f => $"Every {Ui.Every(f)}", a?.RepaymentFrequency ?? Frequency.Fortnightly);
 
+        var shared = a?.IsShared ?? false;
+        var share = Ui.MoneyInput(a?.SharePercent ?? 50);
+        var shareField = Ui.Field("Your share, %", share, "Used for what you own and owe. Paying into it counts as your cost; the rest of what happens in it doesn't.");
+        shareField.IsVisible = shared;
+
         var extra = new VerticalStackLayout { Spacing = 12 };
         void Extra()
         {
@@ -61,17 +66,22 @@ public class AccountPage(Account? a) : BasePage(a is null ? "New account" : a.Na
         yield return Ui.Field("Type", type);
         yield return Ui.Field("Balance today", balance, "For a mortgage or loan, enter what you still owe.");
         yield return extra;
+        yield return Ui.Toggle("Shared with someone", shared, v => { shared = v; shareField.IsVisible = v; }, "A joint account or a loan you owe together");
+        yield return shareField;
         yield return Ui.Field("Account number", number, "Optional. Lets me recognise transfers to this account.");
         yield return Ui.Btn("Save", () => Try(async () =>
         {
             if (string.IsNullOrWhiteSpace(name.Text)) { await Say("Name needed", "Give the account a name."); return; }
             decimal b = 0;
             if (!string.IsNullOrWhiteSpace(balance.Text) && !Ui.Read(balance, out b)) { await Say("Check the balance", "That doesn't look like an amount."); return; }
+            decimal part = 0;
+            if (shared && (!Ui.Read(share, out part) || part is <= 0 or > 100)) { await Say("Check your share", "Enter a percentage from 1 to 100."); return; }
             var typed = AccountNumber.Find(number.Text);
             if (typed is null && !string.IsNullOrWhiteSpace(number.Text)) { await Say("Check the account number", "Use the form 00-0000-0000000-00, or leave it blank."); return; }
             var x = a ?? new Account();
             x.Number = typed?.ToString() ?? "";
             x.Name = name.Text.Trim(); x.Type = types[type.SelectedIndex].Type;
+            x.SharePercent = shared ? part : null;
             x.IncludeInSpendable = x.IsCash && spend;
             x.AnnualRate = x.IsDebt && Ui.Read(rate, out var r) ? r : null;
             x.Repayment = x.IsDebt && Ui.Read(pay, out var m) ? m : null;

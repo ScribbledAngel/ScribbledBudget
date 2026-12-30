@@ -33,8 +33,24 @@ public record MonthSummary(decimal Income, decimal Spent, decimal Planned, decim
 
 public record PropertyMonth(DateOnly Month, decimal Income, decimal Costs) { public decimal Net => Income - Costs; }
 
+/// <summary>A typical week in a shared account: who puts money in, and where it goes.</summary>
+public record Pot(Account Account, decimal Rent, decimal Mine, decimal Others, decimal Loans, decimal OtherOut);
+
 public static class Money
 {
+    public static List<Pot> Pots(Book book, DateOnly today, int weeks = 4)
+    {
+        var own = new Ownership(book);
+        return book.Accounts.Where(a => a.IsShared && a.IsCash).Select(a =>
+        {
+            var ts = book.Transactions.Where(t => t.AccountId == a.Id).Between(today.AddDays(1 - 7 * weeks), today).ToList();
+            decimal Week(Func<Transaction, bool> f) => Round(ts.Where(f).Sum(t => t.Amount) / weeks);
+            bool Mine(Transaction t) => t.Amount > 0 && t.CategoryId != Categories.Rent && own.IsWithMyself(t);
+            return new Pot(a, Week(t => t.Amount > 0 && t.CategoryId == Categories.Rent), Week(Mine), Week(t => t.Amount > 0 && t.CategoryId != Categories.Rent && !Mine(t)),
+                -Week(t => t.Amount < 0 && t.CategoryId == Categories.Mortgage), -Week(t => t.Amount < 0 && t.CategoryId != Categories.Mortgage));
+        }).Where(p => p.Rent + p.Mine + p.Others + p.Loans + p.OtherOut > 0).ToList();
+    }
+
     public static decimal Round(decimal d) => Math.Round(d, 2, MidpointRounding.AwayFromZero);
 
     /// <summary>Spending as a positive number. Refunds reduce it.</summary>
@@ -76,7 +92,7 @@ public static class Money
             .Where(l => l.Category.Group is BudgetGroup.Essentials or BudgetGroup.Transport && !billed.Contains(l.Category.Id))
             .Sum(l => Math.Min(l.Limit / today.DaysInMonth() * cycle.DaysLeft(today), l.Limit));
 
-        return new(spendable.Sum(book.BalanceOf), bills.Sum(b => b.Amount), setAside, planned, Round(needs), cycle, bills);
+        return new(spendable.Sum(book.MineIn), bills.Sum(b => b.Amount), setAside, planned, Round(needs), cycle, bills);
     }
 
     /// <summary>Average monthly spend in a category over up to three full months that have any data.</summary>

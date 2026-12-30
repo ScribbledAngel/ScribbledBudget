@@ -20,6 +20,7 @@ public static class Categories
         new("phone", "Internet & phone", "📶", BudgetGroup.Essentials, TxKind.Expense),
         new("insurance", "Insurance", "☂️", BudgetGroup.Essentials, TxKind.Expense),
         new("house-insurance", "House insurance", "🛡️", BudgetGroup.Essentials, TxKind.Expense, true),
+        new("shared-costs", "Shared costs", "🤝", BudgetGroup.Essentials, TxKind.Expense),
         new("rates", "Rates", "🏛️", BudgetGroup.Essentials, TxKind.Expense, true),
         new("health", "Health", "🩺", BudgetGroup.Essentials, TxKind.Expense),
         new("bank-fees", "Bank fees & tax", "🏦", BudgetGroup.Essentials, TxKind.Expense),

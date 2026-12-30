@@ -108,6 +108,7 @@ public class Ledger(IBookStore store)
             changed.Add(pair);
         }
         Classifier.Set(t, categoryId, byUser: true);
+        if (AccountOf(t).IsShared) Classifier.InPot(t);
 
         var others = 0;
         if (remember)
@@ -122,6 +123,7 @@ public class Ledger(IBookStore store)
                 && (o.Amount > 0) == (t.Amount > 0) && Classifier.ContainsWord($"{o.Payee} {o.Memo}", key)))
             {
                 Classifier.Set(o, categoryId);
+                if (AccountOf(o).IsShared) Classifier.InPot(o);
                 changed.Add(o);
                 others++;
             }
@@ -197,7 +199,7 @@ public class Ledger(IBookStore store)
     }
 
     /// <summary>Raise this when the automatic sorting improves, so existing books are sorted again once.</summary>
-    const int SorterVersion = 6;
+    const int SorterVersion = 7;
 
     /// <summary>Brings a book sorted by an older version of the app up to date.</summary>
     public void Upgrade()
@@ -246,6 +248,11 @@ public class Ledger(IBookStore store)
             if (!Classifier.LearnNumbers(Book)) break; // a newly learned number may explain more, so go round once more
         }
         Classifier.MatchRefunds(Book);
+        // Choices made by hand keep their category, but whether they count follows the account.
+        var pots = Book.Accounts.Where(a => a.IsShared).Select(a => a.Id).ToHashSet();
+        foreach (var t in ts.Where(t => t.IsUserClassified))
+            if (pots.Contains(t.AccountId)) Classifier.InPot(t);
+            else if (t.Kind != Categories.Get(t.CategoryId).Kind) t.Kind = Categories.Get(t.CategoryId).Kind;
         return [.. ts.Where(t => before[t.Id] != State(t)), .. Book.Accounts.Where(a => numbers[a.Id] != a.Number)];
 
         static (string, TxKind, bool, Guid?) State(Transaction t) => (t.CategoryId, t.Kind, t.IsProperty, t.TransferPairId);

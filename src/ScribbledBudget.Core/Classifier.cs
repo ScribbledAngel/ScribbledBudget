@@ -16,7 +16,7 @@ public static partial class Classifier
         R("salary", "salary", Direction.In), R("wages", "salary", Direction.In), R("payroll", "salary", Direction.In),
         R("rent", Categories.Rent, Direction.In), R("owner payrun", Categories.Rent, Direction.In), // how property managers pay landlords
         R("interest", "interest", Direction.In),
-        R("home loan", Categories.Mortgage), R("mortgage", Categories.Mortgage),
+        R("home loan", Categories.Mortgage), R("loan pymnt", Categories.Mortgage), R("rates", "rates"), R("mortgage", Categories.Mortgage),
         R("countdown", "groceries"), R("woolworths", "groceries"), R("pak n save", "groceries"), R("paknsave", "groceries"),
         R("pak'nsave", "groceries"), R("new world", "groceries"), R("four square", "groceries"), R("freshchoice", "groceries"),
         R("supervalue", "groceries"), R("fresh choice", "groceries"),
@@ -73,6 +73,9 @@ public static partial class Classifier
         t.IsUserClassified = byUser;
     }
 
+    /// <summary>Keeps the category for looking inside a shared account, but leaves it out of personal income and spending.</summary>
+    public static void InPot(Transaction t) { t.Kind = TxKind.Transfer; t.IsProperty = false; }
+
     public static Rule? Match(Transaction t, IEnumerable<Rule> userRules)
     {
         var text = $"{t.Payee} {t.Memo}";
@@ -109,12 +112,15 @@ public static partial class Classifier
         // Money arriving in or leaving a loan or investment account is your own money moving, not income or spending.
         if (!account.IsCash) { Set(t, Categories.Transfer); return; }
 
+        // A shared account is a pot. What you put in is your cost; what happens inside it, including other people's money, isn't yours alone.
+        if (account.IsShared) { Set(t, Match(t, userRules)?.CategoryId ?? Categories.Transfer); InPot(t); return; }
+
         var rule = Match(t, userRules);
         if (rule is not { IsUser: true } && own?.IsWithMyself(t) == true)
         {
             // Paying your own mortgage or loan account is a real cost; moving money anywhere else of yours isn't.
             var to = own.Names(t);
-            Set(t, t.Amount < 0 && to is { Type: AccountType.Mortgage } ? Categories.Mortgage : Categories.Transfer);
+            Set(t, to is { IsShared: true, IsCash: true } ? own.SharedCost : t.Amount < 0 && to is { Type: AccountType.Mortgage } ? Categories.Mortgage : Categories.Transfer);
             return;
         }
         if (rule is not null) { Set(t, rule.CategoryId); return; }
@@ -148,11 +154,19 @@ public static partial class Classifier
         foreach (var (o, i) in candidates)
         {
             if (o.TransferPairId is not null || i.TransferPairId is not null) continue;
-            Set(o, Into(o, i) ?? Categories.Transfer); Set(i, Categories.Transfer);
+            var (from, to) = (accounts[o.AccountId], accounts[i.AccountId]);
+            Set(o, Into(o, i) ?? (to is { IsShared: true, IsCash: true } && !from.IsShared ? PotCost(i) : Categories.Transfer));
+            Set(i, from is { IsShared: true, IsCash: true } && !to.IsShared && to.IsCash ? PotCost(o) : Categories.Transfer); // taking money back out reduces the cost
+            if (from.IsShared) InPot(o);
+            if (to.IsShared) InPot(i);
             o.TransferPairId = i.Id; i.TransferPairId = o.Id;
             changed.Add(o); changed.Add(i);
         }
         return changed;
+
+        // The pot's own statement often says what a payment was for ("Rates") when yours only has your name.
+        string PotCost(Transaction inPot) =>
+            Match(new Transaction { Payee = inPot.Payee, Memo = inPot.Memo, Amount = -1 }, book.Rules) is { } r && Categories.Get(r.CategoryId).Kind == TxKind.Expense ? r.CategoryId : own.SharedCost;
 
         bool Plausible(Transaction o, Transaction i, int gap)
         {
@@ -164,6 +178,9 @@ public static partial class Classifier
             // Every line in a loan or fund reads as a transfer, so that side proves nothing: the bank side has to say so itself.
             if (!accounts[i.AccountId].IsCash) return Reads(o, accounts[i.AccountId]);
             if (!accounts[o.AccountId].IsCash) return Reads(i, accounts[o.AccountId]);
+            // Likewise a deposit into a shared account may be from the other owner.
+            if (accounts[i.AccountId].IsShared) return Reads(o, accounts[i.AccountId]) || own.IsWithMyself(i);
+            if (accounts[o.AccountId].IsShared) return Reads(i, accounts[o.AccountId]);
             return Reads(o, accounts[i.AccountId]) || Reads(i, accounts[o.AccountId]) || gap == 0;
         }
         // Landing in your mortgage proves a payment was a repayment, whatever the bank called it. It is still a real cost.

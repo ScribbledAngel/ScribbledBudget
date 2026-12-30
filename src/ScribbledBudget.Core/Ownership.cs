@@ -34,10 +34,15 @@ public class Ownership
     readonly HashSet<AccountNumber> _mine = [], _others = [];
     readonly List<string> _names;
 
+    /// <summary>What paying into a shared account is for, when the payment doesn't say.</summary>
+    public string SharedCost { get; }
+    readonly HashSet<AccountNumber> _shared = [];
+
     public Ownership(Book book)
     {
         foreach (var a in book.Accounts)
-            if (AccountNumber.Find(a.Number) is { } n) { _tracked.Add((n, a)); _mine.Add(n); }
+            if (AccountNumber.Find(a.Number) is { } n) { _tracked.Add((n, a)); _mine.Add(n); if (a.IsShared) _shared.Add(n); }
+        SharedCost = book.Accounts.Any(a => a.IsShared && a.Type == AccountType.Mortgage) ? Categories.Mortgage : "shared-costs";
         foreach (var s in book.Settings.MyNumbers) if (AccountNumber.Find(s) is { } n) _mine.Add(n);
         foreach (var s in book.Settings.OthersNumbers) if (AccountNumber.Find(s) is { } n) _others.Add(n);
         _names = book.Settings.MyNames.Split([',', '\n'], StringSplitOptions.RemoveEmptyEntries).Select(Letters).Where(n => n.Length >= 5).ToList();
@@ -48,7 +53,7 @@ public class Ownership
     /// <summary>The tracked account a payment names by number, if there is one.</summary>
     public Account? Names(Transaction t) => AccountNumber.Find($"{t.Payee} {t.Memo}") is { } n ? _tracked.FirstOrDefault(x => x.Number == n).Account : null;
 
-    public bool IsMine(AccountNumber n) => !_others.Contains(n) && (_mine.Contains(n) || _mine.Any(n.SameCustomer));
+    public bool IsMine(AccountNumber n) => !_others.Contains(n) && (_mine.Contains(n) || _mine.Any(m => !_shared.Contains(m) && n.SameCustomer(m))); // a joint account's other suffixes may be the co-owner's
     public bool IsOthers(Transaction t) => AccountNumber.Find($"{t.Payee} {t.Memo}") is { } n && _others.Contains(n);
 
     public bool IsWithMyself(Transaction t)
@@ -69,8 +74,9 @@ public class Ownership
     /// <summary>Transfers in the last year to an account of yours after its own statements run out.</summary>
     public List<BlindSpot> BlindSpots(Book book, DateOnly today)
     {
+        var shared = book.Accounts.Where(a => a.IsShared).Select(a => a.Id).ToHashSet();
         var last = book.Transactions.GroupBy(t => t.AccountId).ToDictionary(g => g.Key, g => g.Max(t => t.Date));
-        return book.Transactions.Where(t => t.Amount < 0 && t.CategoryId == Categories.Transfer && t.TransferPairId is null && t.Date > today.AddDays(-365))
+        return book.Transactions.Where(t => t.Amount < 0 && !shared.Contains(t.AccountId) && t.CategoryId == Categories.Transfer && t.TransferPairId is null && t.Date > today.AddDays(-365))
             .Select(t => (t, n: AccountNumber.Find($"{t.Payee} {t.Memo}"), to: Names(t))).Where(x => x.n is { } n && IsMine(n))
             .Where(x => x.to is null || !last.TryGetValue(x.to.Id, out var seen) || x.t.Date > seen.AddDays(3))
             .GroupBy(x => x.n!.Value).Select(g =>

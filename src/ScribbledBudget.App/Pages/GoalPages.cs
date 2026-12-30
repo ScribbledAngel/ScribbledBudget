@@ -164,8 +164,16 @@ public class PropertyPage() : BasePage("Property")
             if (costs.Count > 0) { yield return Ui.Head("Costs, last 6 months"); yield return Ui.Card(Ui.Stack(2, costs.Select(x => (View?)Ui.Row(x.Item1.Emoji, x.Item1.Name, null, Ui.Nz(x.Item2))).ToArray())); }
         }
 
+        foreach (var p in Money.Pots(Book, Today))
+        {
+            yield return Ui.Head($"{p.Account.Name}, a typical week");
+            yield return Ui.Card(Ui.Stack(2, Ui.Row("🔑", "Rent", null, Ui.Nz(p.Rent, true)), Ui.Row("🙋", "You put in", null, Ui.Nz(p.Mine, true)), Ui.Row("👥", "Others put in", null, Ui.Nz(p.Others, true)),
+                Ui.Row("🏠", "Loan payments", null, Ui.Nz(-p.Loans, true)), p.OtherOut > 0 ? Ui.Row("📤", "Other money out", null, Ui.Nz(-p.OtherOut, true)) : null,
+                p.Loans > 0 ? Ui.Small($"Rent covers {Math.Round(p.Rent / p.Loans * 100)}% of the loans. Averaged over the last 4 weeks.") : null));
+        }
+
         yield return Ui.Head("Equity");
-        var loans = -Book.Accounts.Where(a => a.Type == AccountType.Mortgage).Sum(Book.BalanceOf);
+        var loans = -Book.Accounts.Where(a => a.Type == AccountType.Mortgage).Sum(Book.MineIn);
         if (Book.Settings.PropertyValue is not { } value)
             yield return Ui.Card(Ui.Text("Add what it's worth to see your equity ›", 14, Pal.Primary, true), () => Go(new EquityPage()), "Add property value");
         else
@@ -180,6 +188,7 @@ public class PropertyPage() : BasePage("Property")
         {
             yield return Ui.Head(a.Name);
             var owing = -Book.BalanceOf(a);
+            if (a.IsShared) yield return Ui.Small($"Shared. Your {a.SharePercent:0.#}% is {Ui.Nz(-Book.MineIn(a))}.");
             if (a.AnnualRate is not { } rate || a.Repayment is not { } pay) { yield return Ui.Card(Ui.Text("Add the interest rate and repayment to see when it'll be gone ›", 14, Pal.Primary, true), () => Go(new AccountPage(a)), a.Name); continue; }
             var plan = Planning.PayOff(owing, rate, pay, a.RepaymentFrequency, Today); var more = Planning.PayOff(owing, rate, pay + 20, a.RepaymentFrequency, Today);
             yield return Ui.Card(Ui.Stack(6, Ui.Split(Ui.Text("Still owing"), Ui.Text(Ui.Nz(owing), 17, bold: true)),
@@ -198,8 +207,8 @@ public class EquityPage() : BasePage("Property value")
     protected override IEnumerable<View?> Build()
     {
         var value = Ui.MoneyInput(Book.Settings.PropertyValue); var costs = Ui.MoneyInput(Book.Settings.SellingCosts);
-        yield return Ui.Field("What's it worth?", value, "Your best estimate, or the council valuation.");
-        yield return Ui.Field("Cost to sell", costs, "Agent, legal and marketing. Optional.");
+        yield return Ui.Field("What's your property worth?", value, "If you have more than one, add them up. For a shared one, count only your part.");
+        yield return Ui.Field("Cost to sell", costs, "Your part of agent, legal and marketing costs. Optional.");
         yield return Ui.Btn("Save", () => Try(async () =>
         {
             var s = Book.Settings;

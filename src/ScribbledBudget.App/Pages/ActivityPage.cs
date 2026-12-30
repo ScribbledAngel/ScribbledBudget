@@ -90,7 +90,7 @@ public class TransactionPage(Transaction t) : BasePage("Transaction")
     {
         yield return Ui.Card(Ui.Stack(4, Ui.Text(Ui.Nz(t.Amount, true), 32, bold: true), Ui.Text(t.Payee, 17, bold: true), t.Memo == "" ? null : Ui.Small(t.Memo),
             Ui.Small($"{t.Date:dddd d MMMM yyyy} · {Book.Accounts.FirstOrDefault(a => a.Id == t.AccountId)?.Name}")));
-        if (t.TransferPairId is not null) yield return Ui.Card(Ui.Text("↔️  Matched with the other side of this transfer, so it isn't counted as income or spending.", 14), fill: Pal.Soft);
+        if (t.TransferPairId is not null) yield return Ui.Card(Ui.Text(t.Kind == TxKind.Expense ? "🤝  Matched with the account it went to. This is your part of the cost, so it counts as spending." : "↔️  Matched with the other side of this transfer, so it isn't counted as income or spending.", 14), fill: Pal.Soft);
 
         var cats = Categories.All.Where(c => t.Amount > 0 || c.Kind != TxKind.Income && c.Id != Categories.UnsortedIn).ToList();
         var pick = Ui.Choose("Category", cats, c => $"{c.Emoji}  {c.Name}", Categories.Get(t.CategoryId));
