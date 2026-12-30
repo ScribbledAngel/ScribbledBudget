@@ -178,6 +178,8 @@ public static partial class Classifier
             // Every line in a loan or fund reads as a transfer, so that side proves nothing: the bank side has to say so itself.
             if (!accounts[i.AccountId].IsCash) return Reads(o, accounts[i.AccountId]);
             if (!accounts[o.AccountId].IsCash) return Reads(i, accounts[o.AccountId]);
+            // A withdrawal from a fund says where it came from, so it isn't the other half of an unexplained payment of the same size.
+            if (Match(i, book.Rules) is { CategoryId: Categories.Transfer } && !Reads(o, accounts[i.AccountId])) return false;
             // Likewise a deposit into a shared account may be from the other owner.
             if (accounts[i.AccountId].IsShared) return Reads(o, accounts[i.AccountId]) || own.IsWithMyself(i);
             if (accounts[o.AccountId].IsShared) return Reads(i, accounts[o.AccountId]);

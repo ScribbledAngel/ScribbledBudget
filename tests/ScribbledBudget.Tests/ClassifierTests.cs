@@ -87,6 +87,18 @@ public class ClassifierTests
     }
 
     [Fact]
+    public void Remembering_a_choice_also_corrects_payments_wrongly_matched_as_transfers()
+    {
+        var other = Acc("Other");
+        var l = New(main, other);
+        var old = Tx(main, "2026-05-01", -700, "A Relative"); var next = Tx(main, "2026-06-01", -700, "A Relative");
+        l.AddTransaction(old); l.AddTransaction(Tx(other, "2026-05-01", 700, "Transfer")); l.AddTransaction(next);
+        Assert.NotNull(old.TransferPairId);
+        Assert.Equal(1, l.Recategorise(next, "mortgage", true));
+        Assert.Equal((1400m, (Guid?)null), (l.Book.Transactions.Spent(), old.TransferPairId));
+    }
+
+    [Fact]
     public void Remembering_a_choice_updates_others_but_not_hand_sorted_ones()
     {
         var l = New(main);

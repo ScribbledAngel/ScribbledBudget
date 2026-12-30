@@ -92,6 +92,16 @@ public class ImportTests
     }
 
     [Fact]
+    public void Fund_withdrawal_does_not_hide_a_payment_of_the_same_size()
+    {
+        Account main = Acc("Main"), save = Acc("Rainy day");
+        var l = New(main, save);
+        l.AddTransaction(Tx(save, "2026-05-18", 700, "SIMPLICITY IF AP"));
+        l.AddTransaction(Tx(main, "2026-05-19", -700, "A Relative"));
+        Assert.Equal(700, l.Book.Transactions.Spent());
+    }
+
+    [Fact]
     public void Pending_payment_is_replaced_when_it_settles()
     {
         var a = Acc("Main"); var l = New(a);

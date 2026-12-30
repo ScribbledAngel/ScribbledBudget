@@ -127,6 +127,11 @@ public class Ledger(IBookStore store)
                 changed.Add(o);
                 others++;
             }
+            // The new rule may also explain payments that had been matched as transfers.
+            Upsert(rule);
+            var more = Resort().Where(e => changed.All(c => c.Id != e.Id)).ToList();
+            others += more.Count(e => e is Transaction o && o.CategoryId == categoryId);
+            changed.AddRange(more);
         }
         Commit(changed, []);
         return others;
@@ -199,7 +204,7 @@ public class Ledger(IBookStore store)
     }
 
     /// <summary>Raise this when the automatic sorting improves, so existing books are sorted again once.</summary>
-    const int SorterVersion = 7;
+    const int SorterVersion = 9;
 
     /// <summary>Brings a book sorted by an older version of the app up to date.</summary>
     public void Upgrade()
