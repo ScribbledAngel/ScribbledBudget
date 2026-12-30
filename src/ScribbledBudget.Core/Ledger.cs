@@ -154,7 +154,7 @@ public class Ledger(IBookStore store)
             var key = KeyOf(r);
             var t = new Transaction { AccountId = account.Id, Date = r.Date, Amount = r.Amount, Payee = r.Payee, Memo = r.Memo, ImportKey = key,
                 // A pending card payment shows up again under its final name, which should replace this one rather than sit beside it.
-                IsManualEntry = r.Payee.StartsWith("PENDING ", StringComparison.OrdinalIgnoreCase) };
+                IsManualEntry = Analysis.IsPending(r.Payee) };
             if (seen.GetValueOrDefault(key) is > 0 and var n) { seen[key] = n - 1; items.Add(new(r, t, ImportStatus.AlreadyImported, null)); continue; }
 
             var typed = manual.Where(m => m.Amount == r.Amount && Math.Abs(m.Date.DayNumber - r.Date.DayNumber) <= 3)
@@ -197,7 +197,7 @@ public class Ledger(IBookStore store)
     }
 
     /// <summary>Raise this when the automatic sorting improves, so existing books are sorted again once.</summary>
-    const int SorterVersion = 5;
+    const int SorterVersion = 6;
 
     /// <summary>Brings a book sorted by an older version of the app up to date.</summary>
     public void Upgrade()

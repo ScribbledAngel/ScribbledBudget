@@ -160,6 +160,10 @@ public static partial class Classifier
             if (Into(o, i) is null && !Loose(o) && !Staging(o, i) || !Loose(i) || own.IsOthers(o) || own.IsOthers(i)) return false;
             // When a side says which account it means, believe it.
             if (own.Names(o) is { } to && to.Id != i.AccountId || own.Names(i) is { } from && from.Id != o.AccountId) return false;
+            if (Into(o, i) is not null) return true;
+            // Every line in a loan or fund reads as a transfer, so that side proves nothing: the bank side has to say so itself.
+            if (!accounts[i.AccountId].IsCash) return Reads(o, accounts[i.AccountId]);
+            if (!accounts[o.AccountId].IsCash) return Reads(i, accounts[o.AccountId]);
             return Reads(o, accounts[i.AccountId]) || Reads(i, accounts[o.AccountId]) || gap == 0;
         }
         // Landing in your mortgage proves a payment was a repayment, whatever the bank called it. It is still a real cost.

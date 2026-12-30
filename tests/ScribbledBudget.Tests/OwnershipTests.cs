@@ -111,8 +111,8 @@ public class OwnershipTests
     {
         var l = New(main);
         l.AddTransaction(Tx(main, "2026-05-01", 500, "AGENCY", "Owner payrun TFR IN"));
-        l.AddTransaction(Tx(main, "2026-05-02", -22, "webshop GBR"));
-        l.AddTransaction(Tx(main, "2026-05-03", 11, "(REVERSAL) webshop GBR"));
+        l.AddTransaction(Tx(main, "2026-05-02", -22, "POS webshop GBR"));
+        l.AddTransaction(Tx(main, "2026-05-03", 11, "POS (REVERSAL) webshop GBR"));
         l.Recategorise(l.Book.Transactions[1], "shopping", false);
         l.SaveAndResort();
         Assert.Equal((500m, 11m), (l.Book.Transactions.Income(), l.Book.Transactions.Spent()));

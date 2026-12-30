@@ -17,7 +17,10 @@ public static partial class Analysis
     [GeneratedRegex(@"[\d#*/\\.:-]+")] private static partial Regex Noise();
     [GeneratedRegex(@"\s+")] private static partial Regex Spaces();
 
-    [GeneratedRegex(@"^\s*(\(REVERSAL\)|PENDING |PMT TO|DIRECT DEBIT -|POS|D/C FROM|D/D TO|A/P TO|DC-|AP-|DD-)\s*", RegexOptions.IgnoreCase)] private static partial Regex BankPrefix();
+    [GeneratedRegex(@"^\s*((\(REVERSAL\)|PENDING |PMT TO|DIRECT DEBIT -|POS|D/C FROM|D/D TO|A/P TO|DC-|AP-|DD-)\s*)+", RegexOptions.IgnoreCase)] private static partial Regex BankPrefix();
+
+    [GeneratedRegex(@"^\s*(POS\s+)?PENDING\s", RegexOptions.IgnoreCase)] private static partial Regex PendingMark();
+    public static bool IsPending(string payee) => PendingMark().IsMatch(payee);
 
     /// <summary>Drops the bank's own shorthand from the front of a payee.</summary>
     public static string Tidy(string payee) { var s = BankPrefix().Replace(payee, "").Trim(); return s == "" ? payee : s; }

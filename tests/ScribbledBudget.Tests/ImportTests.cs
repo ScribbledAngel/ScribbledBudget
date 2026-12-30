@@ -82,12 +82,22 @@ public class ImportTests
     }
 
     [Fact]
+    public void Same_amount_on_the_same_day_does_not_make_a_payment_an_investment()
+    {
+        Account main = Acc("Main"), fund = Acc("Fund", AccountType.Investment);
+        var l = New(main, fund);
+        l.AddTransaction(Tx(main, "2026-05-05", -600, "A Friend 99-0003-0000002-00"));
+        l.AddTransaction(Tx(fund, "2026-05-05", 600, "Contribution"));
+        Assert.Equal(600, l.Book.Transactions.Spent());
+    }
+
+    [Fact]
     public void Pending_payment_is_replaced_when_it_settles()
     {
         var a = Acc("Main"); var l = New(a);
-        l.Import(l.Preview(a, CsvImport.Parse("Date,Payee,Amount\n2026-04-03,PENDING CORNER SHOP,-5.00")), null);
-        l.Import(l.Preview(a, CsvImport.Parse("Date,Payee,Amount\n2026-04-03,Corner Shop,-5.00")), null);
-        Assert.Equal("Corner Shop", Assert.Single(l.Book.Transactions).Payee);
+        l.Import(l.Preview(a, CsvImport.Parse("Date,Payee,Amount\n2026-04-03,POS PENDING CORNER SHOP,-5.00")), null);
+        l.Import(l.Preview(a, CsvImport.Parse("Date,Payee,Amount\n2026-04-03,POS Corner Shop,-5.00")), null);
+        Assert.Equal("POS Corner Shop", Assert.Single(l.Book.Transactions).Payee);
     }
 
     [Fact]
