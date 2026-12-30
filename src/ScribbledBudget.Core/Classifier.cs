@@ -12,9 +12,10 @@ public static partial class Classifier
     public static readonly IReadOnlyList<Rule> BuiltIn = new[]
     {
         // Simplicity labels its home loan debits "FHM"; anything else sent there is investing. Money coming back is your own.
-        R("fhm", Categories.Mortgage), R("simplicity", "investment"), R("simplicity", Categories.Transfer, Direction.In),
+        R("fhm", Categories.Mortgage), R("fhmf", Categories.Mortgage), R("simplicity", "investment"), R("simplicity", Categories.Transfer, Direction.In),
         R("salary", "salary", Direction.In), R("wages", "salary", Direction.In), R("payroll", "salary", Direction.In),
-        R("rent", Categories.Rent, Direction.In), R("interest", "interest", Direction.In),
+        R("rent", Categories.Rent, Direction.In), R("owner payrun", Categories.Rent, Direction.In), // how property managers pay landlords
+        R("interest", "interest", Direction.In),
         R("home loan", Categories.Mortgage), R("mortgage", Categories.Mortgage),
         R("countdown", "groceries"), R("woolworths", "groceries"), R("pak n save", "groceries"), R("paknsave", "groceries"),
         R("pak'nsave", "groceries"), R("new world", "groceries"), R("four square", "groceries"), R("freshchoice", "groceries"),
@@ -56,8 +57,9 @@ public static partial class Classifier
         R("glassons", "shopping"), R("noel leeming", "shopping"), R("aliexpress", "shopping"), R("whitcoulls", "shopping"), R("spotlight", "hobbies"),
         R("anytimefitness", "fitness"), R("anytime fitness", "fitness"), R("ring basic", Categories.Subscriptions), R("github", Categories.Subscriptions),
         R("just cuts", "personal-care"), R("chemist warehouse", "personal-care"), R("lotto", "gifts"),
-        R("regional c", "rates"), R("withholding tax", "bank-fees"), R("offshoreservicemargins", "bank-fees"), R("fee", "bank-fees"),
-    }.OrderByDescending(r => r.Contains is "fhm" or "mortgage" or "home loan" or "fuel").ThenByDescending(r => r.Contains.Length).ToList();
+        R("regional c", "rates"), R("district c", "rates"), R("typo", "shopping"), R("afterpay", "shopping"), R("lush", "personal-care"), R("mylotto", "gifts"),
+        R("ezypay", "fitness"), R("events cinemas", "entertainment"), R("tax on interest", "bank-fees"), R("withholding tax", "bank-fees"), R("offshoreservicemargins", "bank-fees"), R("fee", "bank-fees"),
+    }.OrderByDescending(r => r.Contains is "fhm" or "fhmf" or "mortgage" or "home loan" or "fuel").ThenByDescending(r => r.Contains.Length).ToList();
 
     [GeneratedRegex(@"\b(transfer|tfr|trf|xfer|internal)\b", RegexOptions.IgnoreCase)]
     private static partial Regex TransferWords();
@@ -104,6 +106,9 @@ public static partial class Classifier
     {
         if (t.IsUserClassified || t.TransferPairId is not null) return;
 
+        // Money arriving in or leaving a loan or investment account is your own money moving, not income or spending.
+        if (!account.IsCash) { Set(t, Categories.Transfer); return; }
+
         var rule = Match(t, userRules);
         if (rule is not { IsUser: true } && own?.IsWithMyself(t) == true)
         {
@@ -114,8 +119,7 @@ public static partial class Classifier
         }
         if (rule is not null) { Set(t, rule.CategoryId); return; }
 
-        // Money arriving in or leaving a loan or investment account is your own money moving, not income or spending.
-        if (!account.IsCash || (TransferWords().IsMatch($"{t.Payee} {t.Memo}") && own?.IsOthers(t) != true)) { Set(t, Categories.Transfer); return; }
+        if (TransferWords().IsMatch($"{t.Payee} {t.Memo}") && own?.IsOthers(t) != true) { Set(t, Categories.Transfer); return; }
 
         Set(t, t.Amount > 0 ? Categories.UnsortedIn : Categories.UnsortedOut);
     }
@@ -137,14 +141,14 @@ public static partial class Classifier
             from i in deposits[-o.Amount]
             let gap = Math.Abs(i.Date.DayNumber - o.Date.DayNumber)
             where i.AccountId != o.AccountId && gap <= 3 && Plausible(o, i, gap)
-            orderby gap, o.Date
+            orderby Into(o, i) is null, gap, o.Date // a payment already known to be a repayment or an investment gets first pick
             select (o, i);
 
         var changed = new List<Transaction>();
         foreach (var (o, i) in candidates)
         {
             if (o.TransferPairId is not null || i.TransferPairId is not null) continue;
-            Set(o, Categories.Transfer); Set(i, Categories.Transfer);
+            Set(o, Into(o, i) ?? Categories.Transfer); Set(i, Categories.Transfer);
             o.TransferPairId = i.Id; i.TransferPairId = o.Id;
             changed.Add(o); changed.Add(i);
         }
@@ -153,11 +157,17 @@ public static partial class Classifier
         bool Plausible(Transaction o, Transaction i, int gap)
         {
             // Something a rule positively identified as spending or earnings stays that way.
-            if (!Loose(o) || !Loose(i) || own.IsOthers(o) || own.IsOthers(i)) return false;
+            if (Into(o, i) is null && !Loose(o) && !Staging(o, i) || !Loose(i) || own.IsOthers(o) || own.IsOthers(i)) return false;
             // When a side says which account it means, believe it.
             if (own.Names(o) is { } to && to.Id != i.AccountId || own.Names(i) is { } from && from.Id != o.AccountId) return false;
             return Reads(o, accounts[i.AccountId]) || Reads(i, accounts[o.AccountId]) || gap == 0;
         }
+        // Landing in your mortgage proves a payment was a repayment, whatever the bank called it. It is still a real cost.
+        string? Into(Transaction o, Transaction i) => o.CategoryId is Categories.Mortgage or "investment"
+            ? accounts[i.AccountId].Type switch { AccountType.Mortgage => Categories.Mortgage, AccountType.Investment when o.CategoryId == "investment" => "investment", _ => null } : null;
+        // Moving the mortgage money between your own cash accounts first: only the payment that reaches the lender is the cost.
+        bool Staging(Transaction o, Transaction i) => o.CategoryId == Categories.Mortgage && accounts[i.AccountId].IsCash
+            && i.CategoryId == Categories.Transfer && TransferWords().IsMatch(o.Payee) && TransferWords().IsMatch(i.Payee);
         static bool Loose(Transaction t) => t.CategoryId == Categories.Transfer || Categories.IsUnsorted(t.CategoryId);
         static bool Reads(Transaction t, Account other) =>
             t.CategoryId == Categories.Transfer || (other.Name.Length > 2 && ContainsWord($"{t.Payee} {t.Memo}", other.Name));
@@ -179,7 +189,8 @@ public static partial class Classifier
             var target = g.First().to;
             if (g.Count() < 2 || g.Any(x => x.to != target)) continue;
             var a = book.Accounts.FirstOrDefault(a => a.Id == target);
-            if (a is null || a.Number != "" || book.Accounts.Any(x => AccountNumber.Find(x.Number) == g.Key)) continue;
+            // Loan and fund providers collect everyone's payments in one account, so that number isn't yours.
+            if (a is null || !a.IsCash || a.Number != "" || book.Accounts.Any(x => AccountNumber.Find(x.Number) == g.Key)) continue;
             a.Number = g.Key.ToString();
             learned = true;
         }

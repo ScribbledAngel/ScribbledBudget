@@ -152,7 +152,7 @@ public class ImportPage : BasePage
 {
     Account? _account;
     ImportPreview? _preview;
-    bool _keep;
+    bool _keep, _useFile;
     public ImportPage(Account? account = null) : base("Import a statement") => _account = account;
     protected override bool Live => false;
 
@@ -180,9 +180,11 @@ public class ImportPage : BasePage
             parsed = parsed with { Number = parsed.Number ?? AccountNumber.Find(file.FileName) };
             if (parsed.Number is { } n && AccountNumber.Find(account.Number) is { } expected && n != expected
                 && !await Sure("Is this the right account?", $"The file looks like it's for {n}, but {account.Name} is {expected}.", "Use it anyway")) return;
+            if (parsed.Type is { } type && account.Type != type && !await Sure("Is this the right account?", $"This looks like {(type == AccountType.Mortgage ? "a home loan" : "an investment fund")}, but {account.Name} isn't set up as one. Add {(type == AccountType.Mortgage ? "a Mortgage" : "an Investment")} account for it first, or your spending and income will be wrong.", "Use it anyway")) return;
             _preview = await Task.Run(() => ledger.Preview(account, parsed));
             // First import into an account whose balance was typed in: that balance already includes this history.
             _keep = !Book.Transactions.Any(t => t.AccountId == account.Id);
+            _useFile = parsed.Type is not null && parsed.StatementBalance is not null && !Book.Transactions.Any(t => t.AccountId == account.Id && t.Date > parsed.Rows.Max(r => r.Date));
             Render();
         }));
         yield return Ui.Small("Overlapping dates are fine. Anything already imported is skipped.");
@@ -203,7 +205,13 @@ public class ImportPage : BasePage
             p.Problems.Count > 0 ? Ui.Text($"{p.Problems.Count} line{(p.Problems.Count == 1 ? "" : "s")} couldn't be read, starting at line {p.Problems[0].Line}: {p.Problems[0].Reason}", 13, Pal.Warn) : null));
 
         var current = Book.BalanceOf(p.Account);
-        if (p.NewCount > 0)
+        if (p.NewCount > 0 && p.Type is not null && p.StatementBalance is { } closing)
+        {
+            yield return Ui.Card(Ui.Toggle(closing < 0 ? $"Set what I owe to {Ui.Nz(-closing, true)}" : $"Set the balance to {Ui.Nz(closing, true)}", _useFile, v => _useFile = v,
+                closing < 0 ? "The latest balance in the file" : "Units held at the file's latest price. Right if the file goes back to your first payment."));
+            yield return Ui.Btn($"Import {p.NewCount}", () => Try(async () => { Ledger.Import(p, _useFile ? closing : current); await Navigation.PopAsync(); }));
+        }
+        else if (p.NewCount > 0)
         {
             var after = Ui.Small("");
             void Update() => after.Text = $"Balance afterwards: {Ui.Nz(_keep ? current : current + p.Items.Where(i => i.Status != ImportStatus.AlreadyImported).Sum(i => i.Transaction.Amount - (i.Replaces?.Amount ?? 0)), true)}";

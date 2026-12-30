@@ -10,7 +10,7 @@ public interface IBookStore
 
 public enum ImportStatus { New, AlreadyImported, ReplacesManual }
 public record ImportItem(CsvRow Row, Transaction Transaction, ImportStatus Status, Transaction? Replaces);
-public record ImportPreview(Account Account, IReadOnlyList<ImportItem> Items, IReadOnlyList<CsvProblem> Problems, decimal? StatementBalance, AccountNumber? Number = null)
+public record ImportPreview(Account Account, IReadOnlyList<ImportItem> Items, IReadOnlyList<CsvProblem> Problems, decimal? StatementBalance, AccountNumber? Number = null, AccountType? Type = null)
 {
     public int NewCount => Items.Count(i => i.Status != ImportStatus.AlreadyImported);
     public int RepeatCount => Items.Count(i => i.Status == ImportStatus.AlreadyImported);
@@ -152,7 +152,9 @@ public class Ledger(IBookStore store)
         foreach (var r in csv.Rows)
         {
             var key = KeyOf(r);
-            var t = new Transaction { AccountId = account.Id, Date = r.Date, Amount = r.Amount, Payee = r.Payee, Memo = r.Memo, ImportKey = key };
+            var t = new Transaction { AccountId = account.Id, Date = r.Date, Amount = r.Amount, Payee = r.Payee, Memo = r.Memo, ImportKey = key,
+                // A pending card payment shows up again under its final name, which should replace this one rather than sit beside it.
+                IsManualEntry = r.Payee.StartsWith("PENDING ", StringComparison.OrdinalIgnoreCase) };
             if (seen.GetValueOrDefault(key) is > 0 and var n) { seen[key] = n - 1; items.Add(new(r, t, ImportStatus.AlreadyImported, null)); continue; }
 
             var typed = manual.Where(m => m.Amount == r.Amount && Math.Abs(m.Date.DayNumber - r.Date.DayNumber) <= 3)
@@ -163,7 +165,7 @@ public class Ledger(IBookStore store)
                 (t.CategoryId, t.Kind, t.IsProperty, t.IsUserClassified) = (typed.CategoryId, typed.Kind, typed.IsProperty, typed.IsUserClassified);
             items.Add(new(r, t, typed is null ? ImportStatus.New : ImportStatus.ReplacesManual, typed));
         }
-        return new(account, items, csv.Problems, csv.StatementBalance, csv.Number);
+        return new(account, items, csv.Problems, csv.StatementBalance, csv.Number, csv.Type);
     }
 
     /// <param name="balanceNow">The account's true balance after this import. Null adds the new amounts to the current balance.</param>
@@ -182,7 +184,7 @@ public class Ledger(IBookStore store)
 
         Book.Transactions.RemoveAll(t => goneIds.Contains(t.Id));
         Book.Transactions.AddRange(added);
-        if (account is not null && account.Number == "" && number is { } n) { account.Number = n.ToString(); save.Add(account); }
+        if (account is { IsCash: true, Number: "" } && number is { } n) { account.Number = n.ToString(); save.Add(account); }
         // New rows can explain old ones (the other half of a transfer, an account number), so look at everything again.
         save.AddRange(Resort());
         save.AddRange(SettleBills(added));
@@ -195,7 +197,7 @@ public class Ledger(IBookStore store)
     }
 
     /// <summary>Raise this when the automatic sorting improves, so existing books are sorted again once.</summary>
-    const int SorterVersion = 3;
+    const int SorterVersion = 5;
 
     /// <summary>Brings a book sorted by an older version of the app up to date.</summary>
     public void Upgrade()

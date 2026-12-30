@@ -38,6 +38,58 @@ public class ImportTests
         Assert.Equal((D("2026-04-03"), -12.50m, "Shop"), (row.Date, row.Amount, row.Payee)); // 3 April, not 4 March
     }
 
+    // Invented figures in the layout of Simplicity's two exports.
+    const string Loan = "\uFEFF\"Balance\",\"Date\",\"Notes\",\"Reference\",\"Value\",\"EffectiveDate\",\"Credit\",\"Debit\",\"Pay\",\"Int\",\"type\"\n"
+        + "\"900.5\",\"2026-05-06T00:00:00Z\",\"Payment\",\"Payment\",\"-110\",\"2026-05-06T00:00:00Z\",\"-110\",\"\",\"-110\",\"\",\"homeLoan\"\n"
+        + "\"1010.5\",\"2026-05-05T00:00:00Z\",\"Interest at 4.55%\",\"Interest\",\"10.5\",\"2026-05-05T00:00:00Z\",\"\",\"10.5\",\"\",\"10.5\",\"homeLoan\"";
+    const string Fund = "TransactionSourceType,Units,Price,EffectiveDate,TransactionDisplayName,TransactionTypeDescription,TransactionDescription,Value,key,Amount,type\n"
+        + "Provider,-10.5,2.0011,2026-05-12 0:00:00,Withdrawal,RED,,-21.01,k2,-21.01,default\nProvider,100,1.5,2026-05-05T00:00:00,Contribution,APP,Direct Credit,150,k1,150,default";
+
+    [Fact]
+    public void Reads_a_home_loan_export_from_the_borrowers_side()
+    {
+        var r = CsvImport.Parse(Loan);
+        Assert.Empty(r.Problems);
+        Assert.Equal((-900.5m, AccountType.Mortgage), (r.StatementBalance, r.Type));
+        Assert.Equal([(D("2026-05-06"), 110m, "Payment", ""), (D("2026-05-05"), -10.5m, "Interest at 4.55%", "Interest")], r.Rows.Select(x => (x.Date, x.Amount, x.Payee, x.Memo)));
+    }
+
+    [Fact]
+    public void Reads_an_investment_fund_export_and_values_it()
+    {
+        var r = CsvImport.Parse(Fund);
+        Assert.Empty(r.Problems);
+        Assert.Equal((179.10m, AccountType.Investment), (r.StatementBalance, r.Type)); // 89.5 units at 2.0011
+        Assert.Equal([(D("2026-05-12"), -21.01m, "Withdrawal", "k2"), (D("2026-05-05"), 150m, "Contribution", "k1")], r.Rows.Select(x => (x.Date, x.Amount, x.Payee, x.BankId)));
+    }
+
+    [Fact]
+    public void Loan_and_fund_histories_do_not_change_spending_or_income()
+    {
+        Account main = Acc("Main"), loan = Acc("Loan", AccountType.Mortgage), fund = Acc("Fund", AccountType.Investment);
+        var l = New(main, loan, fund);
+        l.AddTransaction(Tx(main, "2026-05-05", -110, "SIMPLICITY INVE 99-0002-0000001-00"));
+        l.AddTransaction(Tx(main, "2026-05-05", -150, "SIMPLICITY INVE 99-0002-0000001-00"));
+        l.AddTransaction(Tx(main, "2026-05-06", -150, "Garage"));
+        l.AddTransaction(Tx(main, "2026-05-13", 21.01m, "SIMPLICITY"));
+        l.Import(l.Preview(loan, CsvImport.Parse(Loan)), -900.5m);
+        l.Import(l.Preview(fund, CsvImport.Parse(Fund)), 179.10m);
+        // The repayment is a cost, the garage bill isn't mistaken for the investment, and nothing counts as income.
+        Assert.Equal(["mortgage", "investment", Categories.UnsortedOut, "transfer"], l.Book.Transactions.Where(t => t.AccountId == main.Id).Select(t => t.CategoryId));
+        Assert.Equal((260m, 0m), (l.Book.Transactions.Spent(), l.Book.Transactions.Income()));
+        Assert.Equal((-900.5m, 179.10m), (l.Book.BalanceOf(loan), l.Book.BalanceOf(fund)));
+        Assert.Equal(("", ""), (loan.Number, fund.Number));
+    }
+
+    [Fact]
+    public void Pending_payment_is_replaced_when_it_settles()
+    {
+        var a = Acc("Main"); var l = New(a);
+        l.Import(l.Preview(a, CsvImport.Parse("Date,Payee,Amount\n2026-04-03,PENDING CORNER SHOP,-5.00")), null);
+        l.Import(l.Preview(a, CsvImport.Parse("Date,Payee,Amount\n2026-04-03,Corner Shop,-5.00")), null);
+        Assert.Equal("Corner Shop", Assert.Single(l.Book.Transactions).Payee);
+    }
+
     [Fact]
     public void Reports_bad_rows_by_line_and_keeps_the_good_ones()
     {

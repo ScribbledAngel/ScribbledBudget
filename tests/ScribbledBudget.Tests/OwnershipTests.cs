@@ -97,6 +97,28 @@ public class OwnershipTests
     }
 
     [Fact]
+    public void Mortgage_money_passing_through_my_accounts_is_counted_once_when_it_reaches_the_lender()
+    {
+        var l = New(incoming, main);
+        l.AddTransaction(Tx(incoming, "2026-05-01", -300, "PM TRANSFER", "MORTGAGE"));
+        l.AddTransaction(Tx(main, "2026-05-01", 300, "PM TRANSFER"));
+        l.AddTransaction(Tx(main, "2026-05-01", -300, "SIMPLICITY FHMF"));
+        Assert.Equal(["transfer", "transfer", "mortgage"], l.Book.Transactions.Select(t => t.CategoryId));
+    }
+
+    [Fact]
+    public void Rent_paid_by_a_property_manager_is_income_and_a_reversal_is_a_refund()
+    {
+        var l = New(main);
+        l.AddTransaction(Tx(main, "2026-05-01", 500, "AGENCY", "Owner payrun TFR IN"));
+        l.AddTransaction(Tx(main, "2026-05-02", -22, "webshop GBR"));
+        l.AddTransaction(Tx(main, "2026-05-03", 11, "(REVERSAL) webshop GBR"));
+        l.Recategorise(l.Book.Transactions[1], "shopping", false);
+        l.SaveAndResort();
+        Assert.Equal((500m, 11m), (l.Book.Transactions.Income(), l.Book.Transactions.Spent()));
+    }
+
+    [Fact]
     public void Paying_my_own_mortgage_account_is_a_cost()
     {
         loan.Number = "99-0001-0012345-90";
